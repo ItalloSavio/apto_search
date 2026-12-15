@@ -14,18 +14,20 @@ Receber no Telegram, sem precisar abrir portal nenhum, os apartamentos à venda 
 
 ## Filtros da busca (refletir em `config/busca.yaml`)
 
-| Filtro | Valor | Tipo |
-| --- | --- | --- |
-| Negócio | Compra | Obrigatório |
-| Tipo | Apartamento | Obrigatório |
-| Preço do imóvel | até R$ 500.000 (sem somar condomínio/IPTU) | Obrigatório |
-| Quartos | mínimo 2 | Obrigatório |
-| Banheiros | mínimo 2 | Obrigatório |
-| Vagas | mínimo 1 | Obrigatório |
-| Elevador | não exigido | Só informativo |
-| Bairros principais | Benfica (inclui Gentilândia), Parquelândia, Rodolfo Teófilo, Fátima, Aldeota, Meireles, Centro, Montese, José Bonifácio, Farias Brito | Obrigatório (ou arredores) |
-| Arredores por distância | até 1,5 km do centroide de qualquer bairro principal | Usa lat/lon do anúncio |
-| Arredores por nome | Jardim América, Damas, Amadeu Furtado, Bela Vista, Pan Americano, São Gerardo, Jacarecanga, Praia de Iracema, Joaquim Távora, Dionísio Torres, Varjota, Mucuripe | Para anúncio sem coordenada |
+| Filtro | Valor | Tipo | Onde é aplicado |
+| --- | --- | --- | --- |
+| Negócio | Compra | Obrigatório | Na requisição ao portal e no nosso filtro |
+| Tipo | Apartamento | Obrigatório | Na requisição ao portal e no nosso filtro |
+| Preço do imóvel | até R$ 500.000 (sem somar condomínio/IPTU) | Obrigatório | Na requisição ao portal e no nosso filtro |
+| Quartos | mínimo 2 | Obrigatório, **maior prioridade** | Na requisição ao portal e no nosso filtro |
+| Banheiros | mínimo 2 | Obrigatório | **Só no nosso filtro** |
+| Vagas | mínimo 1 | Obrigatório | **Só no nosso filtro** |
+| Elevador | não exigido | Só informativo | — |
+| Bairros principais | Benfica (inclui Gentilândia), Parquelândia, Rodolfo Teófilo, Fátima, Aldeota, Meireles, Centro, Montese, José Bonifácio, Farias Brito | Obrigatório (ou arredores) | Nosso filtro |
+| Arredores por distância | até 1,5 km do centroide de qualquer bairro principal | Usa lat/lon do anúncio | Nosso filtro |
+| Arredores por nome | Jardim América, Damas, Amadeu Furtado, Bela Vista, Pan Americano, São Gerardo, Jacarecanga, Praia de Iracema, Joaquim Távora, Dionísio Torres, Varjota, Mucuripe | Para anúncio sem coordenada | Nosso filtro |
+
+Por que banheiros e vagas ficam fora da requisição (decisão de 15/12/2026): se o portal filtrar por eles, ele descarta do lado dele os anúncios que não informam o campo, e a regra "dado faltando passa" nunca chega a valer. O usuário quer avaliar esses anúncios. Quartos continuam na requisição por serem a prioridade e por cortarem muito volume.
 
 Regras de bairro:
 - Compare nomes normalizados (sem acento, minúsculo, sem hífen). "Gentilândia" conta como Benfica.
@@ -41,7 +43,7 @@ Regras de bairro:
 | Orquestração | n8n chama o serviço local do `imovelspy` por HTTP | n8n faz agenda, Telegram e callbacks; regra de negócio fica no Python, onde dá para testar |
 | Banco | SQLite próprio em `data/apto.db` | Um usuário, volume pequeno, zero infraestrutura, separado do Job Hunter |
 | Apify | Não usar | Decisão do usuário. Atores só como referência de leitura |
-| LLM | API de LLM chamada pelo serviço Python (provedor configurável no `.env`) | Prompt versionado no repo e testável com respostas gravadas |
+| LLM | Claude (API da Anthropic), chamado pelo serviço Python. Provedor continua configurável no `.env` (`LLM_PROVIDER=anthropic`, ou `none` para desligar) | Decisão do usuário (15/12/2026). Prompt versionado no repo e testável com respostas gravadas |
 | Telegram | Bot novo, exclusivo do projeto | Separação total do Job Hunter |
 
 ## Fontes de dados
