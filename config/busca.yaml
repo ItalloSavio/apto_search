@@ -60,4 +60,7 @@ coleta:
   requisicoes_por_dia_max: 25  # por portal, fora da carga inicial
   suspensao_bloqueio_h: 24     # 403/429/captcha suspende o portal por esse tempo
   timeout_s: 30
+  # Anúncio que deveria ter aparecido (publicado depois do mais antigo da rodada)
+  # e não apareceu nesse número de rodadas seguidas vira inativo. Ver ADR 0003.
+  rodadas_para_inativar: 3
   retries_rede: 2              # só erro de rede; nunca em 403/429/captcha

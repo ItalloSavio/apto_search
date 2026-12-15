@@ -38,6 +38,7 @@ class Listing(BaseModel):
     descricao: str | None = None
     fotos: list[str] = Field(default_factory=list)
     anunciante_tipo: AnuncianteTipo = "desconhecido"
+    publicado_em: datetime | None = None  # data de publicação no portal
     first_seen: datetime | None = None
     last_seen: datetime | None = None
     ativo: bool = True
@@ -61,6 +62,7 @@ class SourceRun(BaseModel):
     novos: int = 0
     requisicoes: int = 0
     carga_inicial: bool = False
+    dry_run: bool = False
     bloqueio: str | None = None  # "403", "429" ou "captcha" quando o portal bloqueou
     erro: str | None = None
 
@@ -107,6 +109,7 @@ class Coleta(_Estrito):
     requisicoes_por_dia_max: int = Field(ge=1)
     suspensao_bloqueio_h: float = Field(gt=0)
     timeout_s: float = Field(default=30, gt=0)
+    rodadas_para_inativar: int = Field(default=3, ge=1)
     retries_rede: int = Field(default=2, ge=0, le=5)
 
     @field_validator("pausa_entre_paginas_s", "pausa_entre_portais_s")

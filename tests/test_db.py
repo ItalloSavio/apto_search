@@ -13,7 +13,7 @@ TABELAS_DA_ARQUITETURA = {
 def test_init_cria_todas_as_tabelas(tmp_path):
     caminho, aplicadas = init_db(tmp_path / "sub" / "apto.db")
     assert caminho.exists()
-    assert aplicadas == ["0001_init.sql"]
+    assert aplicadas == ["0001_init.sql", "0002_publicacao_e_ausencia.sql"]
     conn = conectar(caminho)
     assert set(tabelas(conn)) >= TABELAS_DA_ARQUITETURA
     assert "schema_migrations" in tabelas(conn)
@@ -22,7 +22,7 @@ def test_init_cria_todas_as_tabelas(tmp_path):
 def test_init_e_idempotente(db_tmp):
     conn = conectar(db_tmp)
     assert migrar(conn) == []
-    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 2
 
 
 def test_listings_tem_os_campos_do_modelo(db_tmp):
@@ -30,7 +30,8 @@ def test_listings_tem_os_campos_do_modelo(db_tmp):
 
     conn = conectar(db_tmp)
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(listings)")}
-    assert colunas == set(Listing.model_fields)
+    # rodadas_ausente é controle interno do banco (ADR 0003), não vem do coletor.
+    assert colunas == set(Listing.model_fields) | {"rodadas_ausente"}
 
 
 def test_listings_rejeita_anunciante_tipo_invalido(db_tmp):
