@@ -85,6 +85,7 @@ class SessaoPortal:
         self.requisicoes_hoje = requisicoes_hoje
         self.carga_inicial = carga_inicial
         self.requisicoes = 0  # feitas por esta sessão (inclui retries)
+        self.ultima_resposta: str | None = None  # texto da última resposta boa
         self._dormir = dormir
         self._sessao = sessao or creq.Session(impersonate="chrome")
 
@@ -126,6 +127,7 @@ class SessaoPortal:
             if motivo:
                 raise PortalBloqueou(self.portal, motivo, url)
             resp.raise_for_status()
+            self.ultima_resposta = resp.text
             return resp
         raise AssertionError("inalcançável")
 
