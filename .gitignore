@@ -22,3 +22,6 @@ Thumbs.db
 
 # Saídas temporárias da prova de acesso
 scripts/_saida/
+
+# Prints e logs do Playwright (MCP)
+.playwright-mcp/
