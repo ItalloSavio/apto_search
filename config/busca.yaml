@@ -1,0 +1,63 @@
+# Filtros e limites de coleta do Apto Hunter.
+# Fonte da verdade dos valores: plano/00-contexto-e-decisoes.md e CLAUDE.md.
+# Nada disso pode ficar hardcoded no código: o código lê este arquivo.
+
+cidade:
+  nome: Fortaleza
+  estado: Ceará
+
+negocio: venda          # compra de imóvel
+tipo: apartamento
+
+filtros:
+  preco_max: 500000     # preço do imóvel, sem somar condomínio/IPTU. Vai na requisição.
+  quartos_min: 2        # maior prioridade. Vai na requisição.
+  banheiros_min: 2      # só no nosso filtro (ausente = passa com "dado faltando")
+  vagas_min: 1          # só no nosso filtro (ausente = passa com "dado faltando")
+  elevador_obrigatorio: false   # só informativo
+
+bairros:
+  principais:
+    - Benfica
+    - Parquelândia
+    - Rodolfo Teófilo
+    - Fátima
+    - Aldeota
+    - Meireles
+    - Centro
+    - Montese
+    - José Bonifácio
+    - Farias Brito
+  # Nome que conta como outro bairro (comparação normalizada).
+  sinonimos:
+    Gentilândia: Benfica
+  # Usados quando o anúncio não tem coordenada.
+  arredores_por_nome:
+    - Jardim América
+    - Damas
+    - Amadeu Furtado
+    - Bela Vista
+    - Pan Americano
+    - São Gerardo
+    - Jacarecanga
+    - Praia de Iracema
+    - Joaquim Távora
+    - Dionísio Torres
+    - Varjota
+    - Mucuripe
+  # Usado quando o anúncio tem coordenada: distância ao centroide de um bairro principal.
+  raio_arredores_km: 1.5
+
+coleta:
+  portais: [zap, olx]          # um por vez, nesta ordem, nunca em paralelo
+  ordenacao: mais_recentes
+  rodadas_por_dia_max: 4
+  horarios: ["08:00", "12:00", "16:00", "20:00"]
+  paginas_por_rodada_max: 5    # rodada normal: para no primeiro anúncio já visto
+  paginas_carga_inicial_max: 10  # só com banco vazio para o portal, uma vez
+  pausa_entre_paginas_s: [3, 8]  # aleatória, mesmo portal
+  pausa_entre_portais_s: [10, 20]
+  requisicoes_por_dia_max: 25  # por portal, fora da carga inicial
+  suspensao_bloqueio_h: 24     # 403/429/captcha suspende o portal por esse tempo
+  timeout_s: 30
+  retries_rede: 2              # só erro de rede; nunca em 403/429/captcha
