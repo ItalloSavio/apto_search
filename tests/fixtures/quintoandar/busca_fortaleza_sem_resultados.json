@@ -1,0 +1,183 @@
+{
+ "_nota": "Recorte do __NEXT_DATA__ da busca de compra em Fortaleza (15/12/2026). A busca do servidor volta vazia e Fortaleza não está em supportedCities.",
+ "route": {
+  "locationBeforeTransitions": {
+   "pathname": "/comprar/imovel/fortaleza-ce-brasil/apartamento/de-0-a-500000-venda/2-quartos",
+   "search": "",
+   "hash": "",
+   "action": "POP",
+   "query": {}
+  },
+  "topLevelRouteName": "search_results",
+  "businessContext": "SALE"
+ },
+ "search": {
+  "visibleHouses": {
+   "total": 0,
+   "pages": {
+    "0": []
+   },
+   "searchMode": "list",
+   "personalization": false,
+   "searchId": "48cf8de5-a866-496e-a0f2-c1c4a4255d0c",
+   "searched": true,
+   "error": false,
+   "loading": false,
+   "sortMode": "relevance",
+   "map": {
+    "isClusterSelected": false,
+    "selectedCluster": []
+   },
+   "list": {
+    "scrollPosition": -1
+   },
+   "center": {
+    "lat": -3.730451,
+    "lng": -38.521799
+   },
+   "filtersChanged": false,
+   "zoomChanged": false,
+   "isMapVisible": false,
+   "fetchMode": "list",
+   "propertyBlocklist": [],
+   "shortsWatchedBlocklist": [],
+   "bounds": {},
+   "searchFilters": {
+    "map": {
+     "center_lat": -3.730451,
+     "center_lng": -38.521799
+    }
+   },
+   "strategy": "",
+   "ssr": true,
+   "isOriginatedFromSSR": true,
+   "searchClassifiedTotal": 0,
+   "searchTransactionalTotal": 0,
+   "listedClassifiedsCount": 0,
+   "searchTotal": 0
+  },
+  "markers": {
+   "hits": {
+    "resourceId": "",
+    "found": 0,
+    "items": []
+   },
+   "bounds": {}
+  },
+  "region": {
+   "info": {
+    "loading": false,
+    "error": false,
+    "hashId": "ek9xu7z7ko",
+    "name": "Fortaleza",
+    "lat": -3.730451,
+    "lng": -38.521799,
+    "type": "REGION_CITY",
+    "neighborhood": null,
+    "city": "Fortaleza",
+    "cityHashId": "ek9xu7z7ko",
+    "citySlug": "fortaleza-ce-brasil",
+    "slug": "fortaleza-ce-brasil",
+    "state": "CE",
+    "country": "Brasil",
+    "viewport": null
+   },
+   "description": {
+    "loading": false,
+    "error": false
+   }
+  }
+ },
+ "alertRegion": {
+  "isInSupportedCity": false
+ },
+ "supportedCities": [
+  "alvorada-rs-brasil",
+  "americana-sp-brasil",
+  "aparecida-de-goiania-go-brasil",
+  "barueri-sp-brasil",
+  "belford-roxo-rj-brasil",
+  "belo-horizonte-mg-brasil",
+  "betim-mg-brasil",
+  "brasilia-df-brasil",
+  "brumadinho-mg-brasil",
+  "cachoeirinha-rs-brasil",
+  "campinas-sp-brasil",
+  "canoas-rs-brasil",
+  "carapicuiba-sp-brasil",
+  "caxias-do-sul-rs-brasil",
+  "contagem-mg-brasil",
+  "cotia-sp-brasil",
+  "curitiba-pr-brasil",
+  "diadema-sp-brasil",
+  "duque-de-caxias-rj-brasil",
+  "embu-das-artes-sp-brasil",
+  "ferraz-de-vasconcelos-sp-brasil",
+  "florianopolis-sc-brasil",
+  "goiania-go-brasil",
+  "gravatai-rs-brasil",
+  "guaruja-sp-brasil",
+  "guarulhos-sp-brasil",
+  "hortolandia-sp-brasil",
+  "indaiatuba-sp-brasil",
+  "itabirito-mg-brasil",
+  "itaquaquecetuba-sp-brasil",
+  "jacarei-sp-brasil",
+  "jundiai-sp-brasil",
+  "lagoa-santa-mg-brasil",
+  "londrina-pr-brasil",
+  "marica-rj-brasil",
+  "maringa-pr-brasil",
+  "maua-sp-brasil",
+  "mesquita-rj-brasil",
+  "mogi-das-cruzes-sp-brasil",
+  "nilopolis-rj-brasil",
+  "niteroi-rj-brasil",
+  "nova-iguacu-rj-brasil",
+  "nova-lima-mg-brasil",
+  "novo-hamburgo-rs-brasil",
+  "osasco-sp-brasil",
+  "palhoca-sc-brasil",
+  "paulinia-sp-brasil",
+  "pinhais-pr-brasil",
+  "poa-sp-brasil",
+  "ponta-grossa-pr-brasil",
+  "porto-alegre-rs-brasil",
+  "praia-grande-sp-brasil",
+  "ribeirao-das-neves-mg-brasil",
+  "ribeirao-pires-sp-brasil",
+  "ribeirao-preto-sp-brasil",
+  "rio-acima-mg-brasil",
+  "rio-de-janeiro-rj-brasil",
+  "sabara-mg-brasil",
+  "salvador-ba-brasil",
+  "santa-luzia-mg-brasil",
+  "santa-maria-rs-brasil",
+  "santana-de-parnaiba-sp-brasil",
+  "santo-andre-sp-brasil",
+  "santos-sp-brasil",
+  "sao-bernardo-do-campo-sp-brasil",
+  "sao-caetano-do-sul-sp-brasil",
+  "sao-goncalo-rj-brasil",
+  "sao-jose-dos-campos-sp-brasil",
+  "sao-jose-dos-pinhais-pr-brasil",
+  "sao-jose-sc-brasil",
+  "sao-leopoldo-rs-brasil",
+  "sao-paulo-sp-brasil",
+  "sao-vicente-sp-brasil",
+  "sapucaia-do-sul-rs-brasil",
+  "sorocaba-sp-brasil",
+  "sumare-sp-brasil",
+  "suzano-sp-brasil",
+  "taboao-da-serra-sp-brasil",
+  "taubate-sp-brasil",
+  "uberlandia-mg-brasil",
+  "valinhos-sp-brasil",
+  "varzea-paulista-sp-brasil",
+  "vespasiano-mg-brasil",
+  "viamao-rs-brasil",
+  "vinhedo-sp-brasil",
+  "volta-redonda-rj-brasil",
+  "votorantim-sp-brasil"
+ ]
+}
