@@ -206,13 +206,25 @@ def _gravar(destino: str, texto: str) -> None:
 
 
 def main() -> int:
-    fixture_glue("zap_api__curl_cffi.json", "zap/busca_fortaleza.json", "zap")
-    fixture_glue("vivareal_api__curl_cffi.json", "vivareal/busca_fortaleza.json", "vivareal")
-    fixture_olx("olx_pagina__curl_cffi.html", "olx/busca_fortaleza.html")
-    fixture_quintoandar(
-        "quintoandar_pagina__curl_cffi.html", "quintoandar/busca_fortaleza_sem_resultados.json"
-    )
-    return 0
+    # Só regenera o portal que tem resposta crua em scripts/_saida/; os outros ficam.
+    tarefas = [
+        ("zap_api__curl_cffi.json",
+         lambda o: fixture_glue(o, "zap/busca_fortaleza.json", "zap")),
+        ("vivareal_api__curl_cffi.json",
+         lambda o: fixture_glue(o, "vivareal/busca_fortaleza.json", "vivareal")),
+        ("olx_pagina__curl_cffi.html",
+         lambda o: fixture_olx(o, "olx/busca_fortaleza.html")),
+        ("quintoandar_pagina__curl_cffi.html",
+         lambda o: fixture_quintoandar(o, "quintoandar/busca_fortaleza_sem_resultados.json")),
+    ]
+    feitas = 0
+    for origem, gerar in tarefas:
+        if (SAIDA / origem).exists():
+            gerar(origem)
+            feitas += 1
+        else:
+            print(f"   (pulado: scripts/_saida/{origem} não existe)")
+    return 0 if feitas else 1
 
 
 if __name__ == "__main__":
