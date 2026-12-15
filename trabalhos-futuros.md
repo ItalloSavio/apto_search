@@ -7,6 +7,8 @@ Ideias, regras e produtos fora do escopo atual. Qualquer um (usuário ou Claude 
 - **ImovelWeb.** Protegido por Cloudflare; exige outra abordagem (navegador real). Muitos anúncios repetem o ZAP. Origem: pesquisa inicial. `ideia`
 - **Sites de imobiliárias locais de Fortaleza.** Um coletor por site; avaliar quais têm inventário que não está nos portais. Origem: pesquisa inicial. `ideia`
 - **Leilões (Caixa e outros).** Imóveis abaixo do mercado, mas com regras próprias. `ideia`
+- **QuintoAndar.** Hoje não atende Fortaleza: são 87 cidades, nenhuma no Ceará. Reavaliar se o portal chegar aqui; o slug seria `fortaleza-ce-brasil`. Origem: Fase 0 (ADR 0001). `ideia`
+- **Filtrar por bairro na própria requisição.** Só 3/24 (ZAP) e 2/50 (OLX) dos anúncios da cidade caíram nos bairros-alvo. Pedir aos portais só os bairros de interesse cortaria muito volume e páginas. Falta descobrir se a glue-api aceita vários `addressLocationId` (`BR>Ceara>NULL>Fortaleza>Barrios>Benfica`) e se a OLX tem um parâmetro de bairro. Origem: Fase 0. `ideia`
 
 ## Inteligência
 
@@ -24,4 +26,5 @@ Ideias, regras e produtos fora do escopo atual. Qualquer um (usuário ou Claude 
 
 ## Regras de negócio a considerar
 
-- (vazio)
+- **Anúncio de "repasse".** Na OLX, 30 de 50 anúncios da busca eram repasse: o preço mostrado é o ágio (R$ 30–75 mil), não o valor do imóvel, e o comprador assume o financiamento. Esses anúncios distorcem a mediana do m² e passam fácil no teto de preço. Decidir: excluir, marcar à parte ou alertar com aviso. Detectar por "repass" no título/descrição e por preço/m² absurdamente baixo. Origem: Fase 0. `ideia`
+- **IPTU do ZAP é anual** (`yearlyIptu`). A mensagem mostra IPTU/mês, então é preciso dividir por 12 na normalização. Conferir a unidade do IPTU da OLX. Origem: Fase 0. `ideia`
