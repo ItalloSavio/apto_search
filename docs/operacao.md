@@ -39,9 +39,12 @@ uv run imovelspy serve            # http://127.0.0.1:8787
 | --- | --- |
 | `uv run imovelspy db init` | Cria/atualiza o banco |
 | `uv run imovelspy serve` | Sobe a API para o n8n |
-| `uv run imovelspy scrape --site zap --dry-run` | Mostra o que seria buscado, sem requisição |
-| `uv run imovelspy scrape --site zap` | Coleta um portal (a partir da Fase 2) |
-| `uv run imovelspy run` | Coleta todos os portais + pipeline (a partir da Fase 3) |
+| `uv run imovelspy scrape --site zap --dry-run` | Busca 1 página e mostra a tabela, sem gravar anúncios (conta no teto diário) |
+| `uv run imovelspy scrape --site zap --dry-run --salvar-resposta ARQ` | Idem, e grava a resposta crua (para renovar fixture; nunca versionar) |
+| `uv run imovelspy scrape --site zap` | Rodada completa em um portal: grava anúncios e `source_runs`. A 1ª vez é a carga inicial |
+| `uv run imovelspy run` | Rodada em todos os portais prontos, um por vez (pipeline e alertas: Fase 3) |
+
+No Windows, se a tabela quebrar com erro de encoding, rode com `PYTHONIOENCODING=utf-8`.
 
 ## Configuração
 

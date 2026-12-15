@@ -6,23 +6,34 @@ Como o sistema funciona hoje, na ordem em que as coisas acontecem. Etapas marcad
 
 O n8n (`[Casa] Agendador`) chama `POST /runs` às 8h, 12h, 16h e 20h. Horários em `config/busca.yaml > coleta.horarios`.
 
-## 2. Coleta *(base pronta; coletores nas Fases 2 e 4)*
+## 2. Coleta *(ZAP pronto; OLX na Fase 4)*
 
-Um portal por vez, na ordem de `coleta.portais` (zap, depois olx), com pausa aleatória de 10–20 s entre eles.
+Comando: `imovelspy scrape --site zap` (um portal) ou `imovelspy run` (todos os prontos, um por vez, com pausa aleatória de 10–20 s entre eles). Código: `imovelspy/coleta.py > coletar_portal`.
 
-Para cada portal, o que já está implementado em `http.py` e `store/repo.py`:
+Uma rodada em um portal:
 
-1. Se o portal teve bloqueio (403/429/captcha) nas últimas 24 h (`repo.suspenso_ate`), ele é pulado.
-2. A sessão (`SessaoPortal`) começa sabendo quantas requisições o portal já recebeu hoje (`repo.requisicoes_hoje`). Ao chegar em 25, levanta `TetoDiarioAtingido` e o portal para até o dia seguinte. Na carga inicial o teto não vale.
-3. Entre páginas, pausa aleatória de 3–8 s. A primeira página não espera.
-4. Erro de rede (timeout, conexão): até 2 novas tentativas, com espera de 2 s e 4 s.
-5. Resposta 403, 429 ou página de captcha: `PortalBloqueou`, sem nova tentativa. A rodada é gravada em `source_runs` com `bloqueio` preenchido, o que suspende o portal por 24 h. *(Aviso no Telegram: Fase 3.)*
+1. **Suspenso?** Se o portal teve bloqueio (403/429/captcha) nas últimas 24 h (`repo.suspenso_ate`), a rodada é pulada sem nenhuma requisição.
+2. **Que tipo de rodada?** Sem nenhum anúncio do portal no banco, é a **carga inicial**: até 10 páginas e o teto diário não vale. Senão, é **rodada normal**: até 5 páginas. `--dry-run` busca só 1 página e não grava anúncios.
+3. **Página a página** (`Site.search(busca, pagina)`, mais recentes primeiro). A `SessaoPortal` cuida de:
+   - pausa de 3–8 s entre páginas;
+   - teto de 25 requisições/dia por portal (`TetoDiarioAtingido`);
+   - até 2 novas tentativas só em erro de rede;
+   - freio de emergência: 403/429/captcha levanta `PortalBloqueou`, sem nova tentativa.
+4. **Para quando:**
+   - a página traz um anúncio já visto no banco (`achou_conhecido`);
+   - a página vem vazia (`fim_da_busca`). Página curta não para: a glue-api às vezes devolve 21 de 24;
+   - bateu o teto de páginas (`teto_de_paginas`);
+   - mais da metade da página é inválida (`schema`);
+   - ou deu bloqueio, teto diário ou erro.
+5. **Grava** os anúncios válidos (upsert por id: novo entra com `first_seen`; conhecido atualiza campos, `last_seen` e volta a `ativo=1`).
+6. **Marca ausentes** (ADR 0003): anúncio publicado depois do mais antigo da rodada que não veio soma 1 em `rodadas_ausente`; com 3 vira `ativo=0`. Só em rodada sem erro.
+7. **Registra a rodada** em `source_runs`: itens, novos, requisições, carga inicial, dry-run, bloqueio e erro. A linha com `bloqueio` é o que suspende o portal. *(Aviso no Telegram: Fase 3.)*
 
-Paginação *(pendente — Fase 2)*: rodada normal para no primeiro anúncio já visto (teto de 5 páginas); carga inicial (banco vazio para o portal) vai até 10 páginas.
+## 3. Normalização *(ZAP pronto)*
 
-## 3. Normalização *(pendente — Fase 2)*
+Cada coletor converte o anúncio cru em `Listing` (`Site.normalize`). A leitura tolera nome de campo diferente e campo ausente (vira `None`). Mínimo obrigatório para gravar: id, URL e preço. Anúncio sem isso conta como inválido; mais de 50% inválidos na rodada grava `erro="schema"`. Nenhum dado pessoal de anunciante é copiado; só `anunciante_tipo`.
 
-Cada coletor converte o anúncio cru em `Listing` (`Site.normalize`). Sem dado pessoal de anunciante.
+No ZAP: IPTU vem anual e é dividido por 12; quartos e área vêm como lista (`[2]`); a URL vem relativa; `elevador` é `True` quando `ELEVATOR` está nas amenidades, senão `None` (não informado); `contractType` `REAL_ESTATE` vira `imobiliaria` e `OWNER` vira `particular`.
 
 ## 4. Deduplicação *(pendente — Fase 4)*
 

@@ -2,7 +2,7 @@
 
 Este arquivo descreve o que **existe hoje**. O plano completo está em `plano/01-arquitetura.md`.
 
-Situação após a Fase 1: o pacote `imovelspy` tem config, banco, sessão HTTP, interface de coletor, CLI e API com `/health`. Ainda não há coletor real, pipeline, Telegram nem n8n.
+Situação após a Fase 2: o pacote `imovelspy` tem config, banco, sessão HTTP, coletor do ZAP, a rodada de coleta com a regra de paginação, CLI e API com `/health`. Ainda não há OLX, filtros, Telegram nem n8n.
 
 ## Componentes
 
@@ -26,11 +26,14 @@ cli.py (Typer) ──────────────┬──────�
 | `src/imovelspy/models.py` | `Listing`, `SourceRun`, `BuscaConfig` e suas partes |
 | `src/imovelspy/config.py` | Lê e valida `busca.yaml`; lê `.env`; caminhos padrão |
 | `src/imovelspy/http.py` | `SessaoPortal`: TLS de Chrome, pausas, teto diário, retry de rede, `PortalBloqueou`, `TetoDiarioAtingido` |
-| `src/imovelspy/sites/base.py` | Classe abstrata `Site` (`name`, `search`, `normalize`) |
-| `src/imovelspy/sites/__init__.py` | Registro `SITES` (vazio até a Fase 2) |
+| `src/imovelspy/sites/base.py` | Classe abstrata `Site` (`name`, `por_pagina`, `search(busca, pagina)`, `normalize`) e `ErroSchema` |
+| `src/imovelspy/sites/zap.py` | Coletor do ZAP (glue-api) |
+| `src/imovelspy/sites/__init__.py` | Registro `SITES` (`zap`) |
+| `src/imovelspy/coleta.py` | `coletar_portal`: uma rodada em um portal (paginação, gravação, ausentes, `source_runs`) |
+| `src/imovelspy/texto.py` | `normalizar()` de nomes (sem acento, minúsculo, sem hífen) |
 | `src/imovelspy/store/db.py` | Conexão SQLite e migrações numeradas |
-| `src/imovelspy/store/migrations/` | `0001_init.sql`: todas as tabelas |
-| `src/imovelspy/store/repo.py` | `source_runs`: gravar rodada, requisições do dia, suspensão |
+| `src/imovelspy/store/migrations/` | `0001_init.sql` (todas as tabelas), `0002_publicacao_e_ausencia.sql` |
+| `src/imovelspy/store/repo.py` | `source_runs` (rodada, requisições do dia, suspensão) e `listings` (upsert, ids conhecidos, ausentes) |
 | `src/imovelspy/api.py` | `create_app()` com `/health` |
 | `src/imovelspy/cli.py` | Comando `imovelspy` |
 
@@ -43,7 +46,10 @@ Convenções:
 - Booleanos em `INTEGER` 0/1. Listas (`fotos`, `motivos`, `riscos`) em texto JSON.
 - `listings.id` = `"<portal>:<id_portal>"`. `anunciante_tipo` só aceita `imobiliaria`, `particular` ou `desconhecido` (CHECK no banco).
 
-`source_runs` tem três colunas além do plano: `requisicoes`, `carga_inicial` e `bloqueio`. Elas guardam o que o teto diário e o freio de emergência precisam saber entre uma rodada e outra (ver `docs/story.md`, Fase 1).
+Colunas além do plano:
+- `source_runs.requisicoes`, `carga_inicial` e `bloqueio` (Fase 1): o que o teto diário e o freio de emergência precisam saber entre uma rodada e outra.
+- `source_runs.dry_run` (Fase 2): rodada de teste; conta no teto diário, não grava anúncios.
+- `listings.publicado_em` e `listings.rodadas_ausente` (Fase 2): para desativar só quem deveria ter aparecido (ADR 0003).
 
 ## Endpoints
 
@@ -51,6 +57,10 @@ Convenções:
 | --- | --- | --- |
 | GET | `/health` | Pronto. Devolve `status`, `versao`, `db_existe`, `erro_config` e, por portal, `ultima_rodada`, `suspenso_ate`, `requisicoes_hoje` |
 | demais | `/runs`, `/alerts/...`, `/feedback`, ... | Fases 3 a 7 |
+
+## Coletor do ZAP
+
+`GET https://glue-api.zapimoveis.com.br/v2/listings` com `impersonate="chrome"` e headers `x-domain: .zapimoveis.com.br`, `origin` e `referer` do site. Parâmetros: `business=SALE`, `listingType=USED`, `unitTypes=APARTMENT`, `usageTypes=RESIDENTIAL`, cidade/estado/`addressLocationId`, `priceMax`, `bedrooms=2,3,4`, `sort=MOST_RECENT`, `size=24`, `from=pagina*24`. Anúncios em `search.result.listings`; os destaques (`superPremium`) são ignorados.
 
 ## Configuração (`config/busca.yaml`)
 

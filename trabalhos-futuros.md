@@ -26,6 +26,8 @@ Ideias, regras e produtos fora do escopo atual. Qualquer um (usuário ou Claude 
 
 ## Regras de negócio a considerar
 
+- **Lançamentos e imóveis na planta ficam de fora no ZAP.** A requisição usa `listingType=USED` (herdado da prova de acesso). Decidir se lançamentos interessam; se sim, testar `listingType=DEVELOPMENT` numa rodada à parte. Origem: Fase 2. `ideia`
+- **Anúncio antigo que sai do ar continua `ativo=1`.** Pela regra de paginação, só os anúncios recentes são revistos (ADR 0003). Para os antigos, revisitar a página do anúncio, de preferência só os que o usuário está acompanhando (status no pipeline). Origem: Fase 2. `ideia`
 - **Anúncio de "repasse".** Na OLX, 30 de 50 anúncios da busca eram repasse: o preço mostrado é o ágio (R$ 30–75 mil), não o valor do imóvel, e o comprador assume o financiamento. Esses anúncios distorcem a mediana do m² e passam fácil no teto de preço. Decidir: excluir, marcar à parte ou alertar com aviso. Detectar por "repass" no título/descrição e por preço/m² absurdamente baixo. Origem: Fase 0. `ideia`
 - **IPTU do ZAP é anual** (`yearlyIptu`). A mensagem mostra IPTU/mês, então é preciso dividir por 12 na normalização. Conferir a unidade do IPTU da OLX. Origem: Fase 0. `ideia`
 
@@ -33,4 +35,5 @@ Ideias, regras e produtos fora do escopo atual. Qualquer um (usuário ou Claude 
 
 - **Autenticação no serviço local.** Hoje o `imovelspy serve` não tem autenticação e escuta só em `127.0.0.1`. Se o n8n em Docker exigir `--host 0.0.0.0`, avaliar um token simples no header. Origem: Fase 1. `ideia`
 - **Aviso do Starlette sobre `httpx` no `TestClient`.** A versão instalada marca o uso como obsoleto e sugere outro pacote. Revisar ao atualizar dependências. Origem: Fase 1. `ideia`
+- **Destaques do ZAP (`superPremium`) ignorados.** Eles vêm fora da ordem por data. Se algum destaque relevante não aparecer na lista normal, avaliar ler esse bloco à parte. Origem: Fase 2. `ideia`
 - **Detecção de captcha por marcadores.** Funciona para as páginas de bloqueio vistas na Fase 0 (Cloudflare). Se um portal mudar a página de bloqueio, revisar `MARCADORES_CAPTCHA` em `http.py`. Origem: Fase 1. `ideia`

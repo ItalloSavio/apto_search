@@ -227,3 +227,133 @@ curl http://127.0.0.1:8787/health   # {"status":"ok", ..., "fontes":{"zap":{...}
 - Coletor do ZAP e paginação "até achar anúncio já visto": Fase 2.
 - Quem cria a `SessaoPortal`, grava a `SourceRun` e avisa o Telegram ao bloquear: o orquestrador da rodada (Fases 2 e 3).
 - `__init__.scrape_listings(...)` do plano de arquitetura: entra junto com o primeiro coletor.
+
+## Fase 2 — Coletor ZAP (15/12/2026)
+
+### O que foi construído
+
+O primeiro coletor real, `sites/zap.py`, e a rodada de coleta que vale para qualquer portal, `coleta.py`. A rodada aplica a regra de paginação do `CLAUDE.md`: carga inicial de até 10 páginas, rodada normal que para no primeiro anúncio já visto (teto de 5), teto diário e freio de emergência. Ela grava os anúncios em `listings`, desativa os que saíram da busca e registra tudo em `source_runs`. `imovelspy scrape --site zap` faz isso de verdade; com `--dry-run` busca uma página e só mostra a tabela.
+
+A carga inicial real trouxe 210 anúncios (10 páginas, 10 requisições, nenhum inválido, nenhum bloqueio), publicados entre 09/12 e 15/12. 14 deles estão nos bairros-alvo.
+
+### Como funciona por dentro
+
+**Quem faz o quê.** O coletor só sabe falar com o portal; a rodada sabe as regras:
+
+```
+cli.scrape ─► coleta.coletar_portal(conn, Zap, busca)
+                 ├─ repo.suspenso_ate?          → pula
+                 ├─ repo.portal_vazio?          → carga inicial (10) ou normal (5)
+                 ├─ SessaoPortal(requisicoes_hoje=repo.requisicoes_hoje(...))
+                 ├─ loop de páginas:
+                 │    Zap.search(busca, pagina) → lista crua (1 requisição)
+                 │    Zap.normalize(raw)        → Listing (ou inválido)
+                 │    para se: vazia / achou conhecido / >50% inválido
+                 ├─ repo.upsert_listings        → novos
+                 ├─ repo.marcar_ausentes        → desativados (ADR 0003)
+                 └─ repo.salvar_source_run      → a linha da rodada
+```
+
+Para isso a interface `Site` mudou um pouco: `search(busca, pagina)` agora faz **uma** requisição e devolve **uma** página. Na Fase 1 ela era `search(busca)`, sem dizer quem pagina. Paginar dentro de cada coletor repetiria a regra (e os testes dela) em cada portal.
+
+**A requisição.** `Zap.params()` monta os parâmetros da glue-api a partir do `busca.yaml`: negócio, tipo, cidade, preço máximo e quartos. Banheiros e vagas **não** vão, de propósito (`plano/00`):
+
+```python
+quartos = ",".join(str(q) for q in range(max(f.quartos_min, 1), 5))   # "2,3,4"
+{"business": "SALE", "unitTypes": "APARTMENT", "priceMax": "500000", "bedrooms": quartos,
+ "sort": "MOST_RECENT", "size": "24", "from": str(pagina * 24), ...}
+```
+
+**Normalização tolerante.** O JSON desses portais muda entre deploys. Cada leitura passa por helpers que nunca quebram:
+
+```python
+def _primeiro(d, *nomes):          # tenta os nomes conhecidos, devolve o 1º preenchido
+def _escalar(v):                   # [2] -> 2, [] -> None (a glue-api manda listas)
+def _num(v):                       # 61, "61", [61], "1.234,5" -> float; lixo -> None
+```
+
+Assim, `area_m2=_num(_primeiro(item, "usableAreas", "usableArea", "totalAreas"))`. Se o portal renomear um campo, basta acrescentar o nome novo à lista. O único campo que gera erro é o id: sem ele não dá para saber se o anúncio é novo.
+
+Detalhes do ZAP:
+- IPTU vem **anual** (`yearlyIptu`) e é dividido por 12.
+- O preço de venda é o item de `pricingInfos` com `businessType == "SALE"`.
+- A URL vem relativa e ganha o domínio.
+- As fotos vêm como modelo (`{action}`, `{width}x{height}`) e são preenchidas com `fit-in` e `870x653`. Vídeos ficam de fora.
+- `elevador` é `True` se `ELEVATOR` está nas amenidades, senão `None` ("não informado", não "não tem").
+
+**Validação mínima.** Depois de normalizar, `coleta.valido()` exige id, URL e preço. O que não passa conta como inválido e não é gravado. Se mais da metade de uma página (ou da rodada) for inválida, o portal provavelmente mudou o formato: a rodada grava `erro="schema"` e para.
+
+**Gravação.** `repo.upsert_listings` usa `INSERT ... ON CONFLICT(id) DO UPDATE`. O anúncio novo entra com `first_seen = last_seen = agora`. O já visto tem os campos do portal sobrescritos (preço novo, por exemplo) e `last_seen`, `ativo=1` e `rodadas_ausente=0` atualizados. `first_seen` e `cluster_id` nunca são tocados.
+
+**Datas como texto.** Todas as datas vão para o banco em UTC e com microssegundos (`isoformat(timespec="microseconds")`). Com formato fixo, comparar as strings no SQL (`publicado_em >= ?`) é o mesmo que comparar as datas.
+
+**Inativos (ADR 0003).** Como a rodada para no primeiro conhecido, um anúncio antigo que não veio pode só não ter sido alcançado. Por isso só conta ausência quem foi publicado depois do anúncio mais antigo da rodada:
+
+```python
+corte = min(i.publicado_em for i in rodada.listings)
+# ativos do portal com publicado_em >= corte que não vieram: rodadas_ausente += 1
+# rodadas_ausente >= 3 -> ativo = 0
+```
+
+### Decisões e alternativas descartadas
+
+- **`ativo=false` só para quem deveria ter aparecido** (ADR 0003, decisão do usuário). A regra literal da fase ("sumiu há 3 rodadas") desativaria quase tudo, porque a rodada normal não revê anúncios antigos.
+- **Só página vazia encerra a busca.** A primeira ideia era "página com menos de 24 = acabou". O dry-run real devolveu 21 anúncios pedindo 24, com mais de 5 mil resultados. A regra antiga teria parado na página 1. O custo da regra nova é uma requisição a mais quando a busca termina de verdade, o que com milhares de resultados não acontece.
+- **`--dry-run` faz uma requisição real.** Na Fase 1 ele só mostrava o plano. A fase pede "imprime tabela resumida sem gravar", e uma tabela precisa de dados. Ele busca só a primeira página e não grava anúncios, mas grava a rodada em `source_runs` com `dry_run=1`. Assim a requisição conta no teto diário e um bloqueio no dry-run também suspende o portal.
+- **`--salvar-resposta`** (só com `--dry-run`) grava a resposta crua. É o jeito de renovar a fixture com uma requisição só, sem rodar a prova de acesso inteira.
+- **`anunciante_tipo` pelo `contractType`:** `REAL_ESTATE` vira `imobiliaria` e `OWNER` vira `particular`. Na Fase 0 o `account` sempre vinha preenchido e não servia para distinguir. Nos 210 anúncios reais todos são `REAL_ESTATE`; `OWNER` é o valor que a glue-api usa para pessoa física, mas ainda não apareceu.
+- **Destaques (`superPremium`) ignorados:** não seguem a ordem por data e quebrariam a regra de "parar no conhecido".
+- **Mesmo id em duas páginas** (anúncio publicado durante a paginação empurra a lista): fica só a primeira ocorrência.
+- **Rodada com erro não marca ausentes:** se a rodada parou no meio, a janela coberta pode ter buraco.
+- **`limpar_fixture.py` pula portal sem resposta crua.** Antes, faltar qualquer arquivo de `scripts/_saida/` derrubava o script. Numa cópia nova do repositório essa pasta não existe.
+
+### O que deu errado e como resolvi
+
+- **Página com 21 em vez de 24**, explicado acima. Só apareceu na requisição real; a fixture da Fase 0 tinha 24. Lição: o teste offline confirma que a lógica está certa, mas não o comportamento do portal. O dry-run real antes da carga inicial pegou o problema antes que ele custasse a carga inicial.
+- **Teste de fotos falhou (26 contra 27):** um item de `medias` era `VIDEO`. O código estava certo em ignorar o vídeo; o teste foi corrigido.
+- **Testes da Fase 1 quebraram com a migração 0002**, como esperado: o número de migrações mudou e `listings` ganhou a coluna interna `rodadas_ausente`, que não existe no `Listing`. Os testes foram atualizados.
+
+### Se fosse fazer na mão
+
+1. Criar `store/migrations/0002_publicacao_e_ausencia.sql` com `ALTER TABLE` para `listings.publicado_em`, `listings.rodadas_ausente` e `source_runs.dry_run`. Acrescentar `publicado_em` ao `Listing`, `dry_run` ao `SourceRun` e `rodadas_para_inativar: 3` ao `busca.yaml`.
+2. Criar `texto.normalizar()` (NFKD, tira acentos, minúsculo, hífen vira espaço).
+3. Em `sites/base.py`, mudar `search` para `search(busca, pagina)` e criar `ErroSchema`.
+4. Criar `sites/zap.py`:
+   - `params()` com os parâmetros da glue-api;
+   - `search()`, que faz `self.sessao.get(URL_API, params=..., headers=HEADERS)` e extrai `search.result.listings`;
+   - `normalize()` com os helpers tolerantes;
+   - registrar em `sites/__init__.py`.
+5. Em `store/repo.py`: `portal_vazio`, `ids_conhecidos`, `upsert_listings` (`ON CONFLICT DO UPDATE`) e `marcar_ausentes`.
+6. Criar `coleta.coletar_portal` com o fluxo do diagrama acima, tratando `PortalBloqueou`, `TetoDiarioAtingido` e `ErroSchema`, e sempre gravando a `SourceRun` no fim.
+7. Na CLI: `scrape` chama a rodada e imprime tabela e resumo; `run` percorre os portais com `pausa_entre_portais`.
+8. Testes: `test_zap.py` (sobre a fixture) e `test_coleta.py` (com uma "rede falsa" que pagina um inventário sintético).
+9. Um `--dry-run` real; se a tabela estiver certa, o `scrape` real (carga inicial).
+
+### Como testar
+
+```bash
+uv run pytest                                   # 67 passed (offline)
+uv run ruff check                               # All checks passed!
+uv run imovelspy scrape --site zap --dry-run    # 1 requisição; tabela com ~21-24 anúncios
+uv run imovelspy scrape --site zap              # rodada normal: em geral 1-2 páginas, "parada=achou_conhecido"
+```
+
+Os testes de rodada (`tests/test_coleta.py`) cobrem:
+- carga inicial (10 páginas);
+- parada no conhecido e teto de 5 páginas;
+- página vazia;
+- 403 e 429: suspende, pula a rodada seguinte e volta depois de 24 h;
+- teto diário;
+- schema quebrado e mais de 50% inválidos;
+- resposta vazia e dry-run;
+- upsert preservando `first_seen`;
+- ausentes e reaparecimento.
+
+Atenção: cada `scrape` real faz requisições ao ZAP e conta no teto diário de 25. Não rode em laço.
+
+### Pendências
+
+- **URL das fotos não foi aberta.** O modelo `fit-in`/`870x653` segue o padrão do site, mas nenhuma foto foi baixada para confirmar. Conferir na Fase 3, quando a foto for para o Telegram.
+- **Aviso no Telegram quando um portal bloquear:** Fase 3, junto com o bot.
+- **`scrape_listings()` em `imovelspy/__init__.py`**, previsto em `plano/01`, não foi criado: a CLI e, na Fase 3, a API chamam `coleta.coletar_portal` direto. Criar se for útil usar o pacote como biblioteca.
+- Itens em `trabalhos-futuros.md`: lançamentos (`listingType=USED`), anúncio antigo que sai do ar, destaques.
