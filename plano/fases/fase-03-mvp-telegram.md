@@ -1,6 +1,6 @@
 # Fase 3 — MVP no Telegram
 
-**Objetivo:** fluxo ponta a ponta funcionando com ZAP + VivaReal: anúncio novo que passa no filtro chega no bot novo, com botões básicos.
+**Objetivo:** fluxo ponta a ponta funcionando com o ZAP: anúncio novo que passa no filtro chega no bot novo, com botões básicos.
 
 ## Pré-requisito do usuário
 

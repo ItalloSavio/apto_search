@@ -107,7 +107,7 @@ Atenção: `prova_acesso.py` faz requisições reais. Não rode em laço nem vá
 
 ### Pendências
 
-- **Decisões do usuário:** coletar o VivaReal à parte ou não; tirar o QuintoAndar do escopo; quantidade de páginas por rodada (ver abaixo).
+- **Decisões do usuário:** coletar o VivaReal à parte ou não; tirar o QuintoAndar do escopo; quantidade de páginas por rodada (ver abaixo). *Resolvidas: ver a nota de 15/12/2026 no fim desta seção.*
 - **Páginas por rodada.** A regra atual (CLAUDE.md) é 1 página, ou 2 se a primeira vier toda nova. O usuário perguntou sobre 10. Os dados da prova: uma página do ZAP cobre ~11 h de anúncios novos e uma da OLX ~3,3 h. Proposta para discutir:
   - rodadas normais: paginar **até achar um anúncio já visto**, com teto de 5 páginas (isso resolve a noite, de 20h às 8h, na OLX);
   - **carga inicial** única, de até 10 páginas por portal, para popular o banco e começar a mediana de bairro.
@@ -115,3 +115,13 @@ Atenção: `prova_acesso.py` faz requisições reais. Não rode em laço nem vá
 - O tipo de anunciante "particular" no ZAP ainda não tem regra (todo anúncio vem com `account`). Investigar na Fase 2.
 - A descrição não vem na busca de nenhum portal (impacta a Fase 6).
 - O n8n não respondia em `localhost:5678` (o Docker estava desligado). Testar de novo antes da Fase 3.
+
+### Nota de 15/12/2026: decisões pendentes resolvidas
+
+O usuário decidiu (registrado em `docs/decisoes/0002-escopo-de-portais-e-paginacao.md`):
+
+- **Portais: só ZAP e OLX.** O VivaReal não é coletado à parte (mesmo inventário do ZAP). A OLX fica pelos anúncios de particulares. O QuintoAndar sai do escopo.
+- **Paginação com margem de segurança:** até achar anúncio já visto (teto de 5 páginas), carga inicial de até 10, pausas de 3–8 s entre páginas e 10–20 s entre portais, teto de 25 requisições por portal por dia, e suspensão de 24 h ao primeiro 403/429/captcha.
+
+Arquivos ajustados: `CLAUDE.md` (regra de coleta), `README.md`, `plano/00`, `plano/01`, fases 1, 2, 3 e 4 (as fases 2 e 4 foram renomeadas para `fase-02-coletor-zap.md` e `fase-04-olx-dedupe.md`).
+

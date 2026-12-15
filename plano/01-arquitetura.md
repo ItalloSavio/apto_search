@@ -7,7 +7,7 @@ n8n [Casa] Agendador (8h, 12h, 16h, 20h)
    │  POST /runs
    ▼
 imovelspy serve (FastAPI em localhost:8787)
-   ├─ coletores (zap, vivareal, olx, quintoandar)  → anúncios brutos
+   ├─ coletores (zap, olx)                         → anúncios brutos
    ├─ normalizador                                 → Listing (pydantic)
    ├─ deduplicador                                 → cluster_id
    ├─ filtros (config/busca.yaml)                  → passa / não passa
@@ -42,9 +42,8 @@ apto-hunter/
 │  ├─ http.py                  # sessão curl_cffi, pausas, retry, user-agent
 │  ├─ sites/
 │  │  ├─ base.py               # classe Site: search(busca) -> list[RawListing]; normalize(raw) -> Listing
-│  │  ├─ zap.py                # ZAP e VivaReal (mesmo backend, parâmetro portal)
-│  │  ├─ olx.py
-│  │  └─ quintoandar.py
+│  │  ├─ zap.py                # ZAP (glue-api; VivaReal é o mesmo inventário)
+│  │  └─ olx.py
 │  ├─ pipeline/
 │  │  ├─ filters.py
 │  │  ├─ dedupe.py

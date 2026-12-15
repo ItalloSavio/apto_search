@@ -1,7 +1,7 @@
 # 0001 — Prova de acesso aos portais
 
 - **Data:** 15/12/2026
-- **Status:** aceita em parte. A saída do QuintoAndar e o tratamento do VivaReal dependem de decisão do usuário (ver "Decisões pendentes").
+- **Status:** aceita. As decisões pendentes foram resolvidas no ADR 0002 (só ZAP e OLX; nova regra de paginação).
 - **Script:** `scripts/prova_acesso.py` (respostas brutas em `scripts/_saida/`, fora do git)
 
 ## Contexto

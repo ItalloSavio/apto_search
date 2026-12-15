@@ -1,6 +1,6 @@
 # Apto Hunter — plano de construção
 
-Bot pessoal que busca apartamentos à venda em Fortaleza nos portais (ZAP, VivaReal, OLX, QuintoAndar), filtra, pontua e avisa no Telegram. Sem front-end.
+Bot pessoal que busca apartamentos à venda em Fortaleza nos portais (ZAP e OLX), filtra, pontua e avisa no Telegram. Sem front-end.
 
 Este pacote é o plano para o Claude Code executar, fase por fase. Pesquisa completa e decisões: doc "Bot de busca de apartamentos — pesquisa e proposta".
 
@@ -29,9 +29,9 @@ Este pacote é o plano para o Claude Code executar, fase por fase. Pesquisa comp
 | --- | --- | --- |
 | 0 | Prova de acesso | Relatório dizendo quais portais respondem do seu PC |
 | 1 | Fundação | Repo, pacote `imovelspy` vazio mas testável, config, CI local |
-| 2 | Coletor ZAP + VivaReal | `imovelspy scrape --site zap` devolve anúncios normalizados |
+| 2 | Coletor ZAP | `imovelspy scrape --site zap` devolve anúncios normalizados |
 | 3 | MVP no Telegram | Anúncio novo que passa no filtro chega no bot novo |
-| 4 | OLX + QuintoAndar + deduplicação + alarme | 4 portais, sem repetidos, aviso de fonte quebrada |
+| 4 | OLX + deduplicação + alarme | 2 portais, sem repetidos, aviso de fonte quebrada |
 | 5 | Histórico de preço e preço do m² | Alerta de queda, tempo no mercado, "abaixo da média do bairro" |
 | 6 | Nota e sinais de risco por LLM | Só alerta acima do corte; riscos destacados |
 | 7 | Feedback organizado e resumo semanal | Status por anúncio, motivos, histórico, `/pipeline`, resumo de domingo |

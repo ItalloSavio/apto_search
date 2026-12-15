@@ -10,7 +10,7 @@ Receber no Telegram, sem precisar abrir portal nenhum, os apartamentos à venda 
 
 - Uso próprio, um usuário, um chat.
 - Sem front-end. A interface é o Telegram.
-- Fora do escopo: virar produto, multiusuário, ImovelWeb, sites de imobiliárias locais (ver `trabalhos-futuros.md`).
+- Fora do escopo: virar produto, multiusuário, ImovelWeb, QuintoAndar, coleta separada do VivaReal, sites de imobiliárias locais (ver `trabalhos-futuros.md`).
 
 ## Filtros da busca (refletir em `config/busca.yaml`)
 
@@ -50,12 +50,13 @@ Regras de bairro:
 
 | Portal | Como os dados saem | Prioridade |
 | --- | --- | --- |
-| ZAP + VivaReal | API JSON interna compartilhada (`glue-api.zapimoveis.com.br/v2/listings`, parâmetros `portal`, `business`, `listingType`, `usageTypes`, `addressState`, `addressCity`, `size`, `from`). Exige IP residencial BR | Fase 2 |
-| OLX | JSON `__NEXT_DATA__` na página de busca (há relato de que mudou para HTML renderizado: verificar na fase 0). Bloqueia IP de datacenter e fingerprint TLS do `requests` | Fase 4 |
-| QuintoAndar | `__NEXT_DATA__` / API interna, com lat/lon exatos. Slug da cidade: `fortaleza-ce-brasil` | Fase 4 |
+| ZAP | API JSON interna (`glue-api.zapimoveis.com.br/v2/listings`, parâmetros `portal`, `business`, `listingType`, `usageTypes`, `addressState`, `addressCity`, `size`, `from`). Exige `curl_cffi` (TLS de Chrome). Máx. 24 por página | Fase 2 |
+| VivaReal | Mesma API e **mesmos anúncios** do ZAP (Fase 0). Não é coletado à parte | — |
+| OLX | JSON `"ads":[...]` dentro do payload RSC (`self.__next_f.push`) da página de busca; não tem mais `__NEXT_DATA__` (Fase 0). Bloqueia o TLS do `requests`. Tem anúncios de particulares | Fase 4 |
+| QuintoAndar | Não atende Fortaleza (Fase 0). Fora do escopo | Futuro |
 | ImovelWeb | Cloudflare. Fora do escopo | Futuro |
 
-Referências de leitura para os coletores: atores `haketa/zapimoveis-scraper`, `don.eich/brazil-realestate-multiportal`, `solidcode/olx-brazil-scraper`, `scrapers_lat/quintoandar-scraper` (Apify), Fredy (`orangecoding/fredy`) para deduplicação e providers.
+Referências de leitura para os coletores: atores `haketa/zapimoveis-scraper`, `don.eich/brazil-realestate-multiportal`, `solidcode/olx-brazil-scraper` (Apify), Fredy (`orangecoding/fredy`) para deduplicação e providers.
 
 ## Riscos conhecidos
 
