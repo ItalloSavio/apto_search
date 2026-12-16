@@ -83,6 +83,35 @@ Ou `curl http://127.0.0.1:8787/health` com o serviço no ar.
 
 ---
 
+## Bot não responde aos botões
+
+**Sintoma.** Você clica ⭐ ou 👎 e a mensagem não muda (o Telegram fica "carregando" no botão).
+
+**Diagnóstico.**
+1. O `imovelspy serve` está no ar? `curl http://127.0.0.1:8787/health`.
+2. O workflow `[Casa] Callbacks` está **ativo** no n8n? Veja em *Executions* se o clique chegou.
+3. O webhook está registrado? Com o serviço parado ou não:
+   ```bash
+   uv run python -c "from imovelspy.config import carregar_env; carregar_env(); from imovelspy.telegram import Telegram; print(Telegram.do_env().chamar('getWebhookInfo'))"
+   ```
+   `url` vazio quer dizer que o `[Casa] Callbacks` não está ativo. `last_error_message` mostra o erro do n8n.
+4. A execução chegou, mas o `POST /feedback` falhou: veja a resposta no nó HTTP. `ignorado: chat desconhecido` quer dizer que o `TELEGRAM_CHAT_ID` do `.env` não é o da conversa.
+
+**Correção.** Suba o serviço, ative o workflow (desativar e ativar de novo registra o webhook outra vez) ou corrija o `TELEGRAM_CHAT_ID`.
+
+---
+
+## Alertas não chegam
+
+**Diagnóstico.**
+1. Há fila? `curl http://127.0.0.1:8787/alerts/pending` (veja o campo `erro` de cada item).
+2. `alerts.erro` com `401`: token errado no `.env`. Com `403`: você bloqueou o bot. Com `400 chat not found`: `TELEGRAM_CHAT_ID` errado.
+3. Fila vazia: o filtro reprovou tudo. Rode `uv run imovelspy run` e veja `novos`/`passaram`. É normal que poucos passem: na Fase 3, 36 de 211.
+
+**Correção.** Corrija o `.env` e rode `uv run imovelspy alerts send`. O que falhou continua pendente e é reenviado.
+
+---
+
 ## O serviço `imovelspy serve` não sobe
 
 **Diagnóstico.**

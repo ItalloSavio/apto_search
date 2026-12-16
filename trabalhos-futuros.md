@@ -10,6 +10,9 @@ Ideias, regras e produtos fora do escopo atual. Qualquer um (usuário ou Claude 
 - **QuintoAndar.** Hoje não atende Fortaleza: são 87 cidades, nenhuma no Ceará. Reavaliar se o portal chegar aqui; o slug seria `fortaleza-ce-brasil`. Origem: Fase 0 (ADR 0001). `ideia`
 - **Filtrar por bairro na própria requisição.** Só 3/24 (ZAP) e 2/50 (OLX) dos anúncios da cidade caíram nos bairros-alvo. Pedir aos portais só os bairros de interesse cortaria muito volume e páginas. Falta descobrir se a glue-api aceita vários `addressLocationId` (`BR>Ceara>NULL>Fortaleza>Barrios>Benfica`) e se a OLX tem um parâmetro de bairro. Origem: Fase 0. `ideia`
 
+- **Coordenada do portal incoerente com o bairro.** No ZAP, um anúncio da "Barra do Ceará" veio com coordenada a 0,8 km de Farias Brito (o bairro fica a ~5 km) e passou no raio. Ideia: desconfiar da coordenada quando o bairro declarado for conhecido e estiver longe do ponto. Origem: Fase 3. `ideia`
+- **Comando `/rodar` e limite de 4 rodadas por dia.** Hoje o limite efetivo é o teto de 25 requisições/dia por portal; o número de rodadas não é contado. Ao criar o `/rodar` (Fase 7), decidir se ele conta nas 4. Origem: Fase 3. `ideia`
+
 ## Inteligência
 
 - **Aprender com seus descartes.** Usar os motivos de `feedback_events` para ajustar pesos da nota ou exemplos no prompt. Origem: decisão de guardar histórico de feedback. `ideia`

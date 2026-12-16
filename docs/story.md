@@ -357,3 +357,131 @@ Atenção: cada `scrape` real faz requisições ao ZAP e conta no teto diário d
 - **Aviso no Telegram quando um portal bloquear:** Fase 3, junto com o bot.
 - **`scrape_listings()` em `imovelspy/__init__.py`**, previsto em `plano/01`, não foi criado: a CLI e, na Fase 3, a API chamam `coleta.coletar_portal` direto. Criar se for útil usar o pacote como biblioteca.
 - Itens em `trabalhos-futuros.md`: lançamentos (`listingType=USED`), anúncio antigo que sai do ar, destaques.
+
+## Fase 3 — MVP no Telegram (16/12/2026)
+
+### O que foi construído
+
+O fluxo ponta a ponta com o ZAP:
+
+1. o anúncio novo é coletado;
+2. passa pelo filtro do `busca.yaml`;
+3. entra numa fila;
+4. chega no bot novo (`@SearchAptoBot`) com álbum de fotos e botões ⭐ Interessa / 👎 Descartar;
+5. o clique grava um evento e edita a mensagem.
+
+Também foram feitos os centroides dos bairros (OpenStreetMap), os endpoints `/runs`, `/alerts/*` e `/feedback`, três workflows `[Casa]` para o n8n e os comandos `imovelspy alerts backfill | send` e `imovelspy telegram chat-id`.
+
+Duas decisões do usuário mudaram o plano:
+- **ADR 0005:** quem fala com o Telegram é o `imovelspy`, não o n8n.
+- **Backfill:** o estoque já coletado (211 anúncios) foi alertado uma vez. 36 passaram no filtro e 3 foram enviados como teste.
+
+### Como funciona por dentro
+
+**Filtro (`pipeline/filters.py`).** A classe `Filtro` normaliza uma vez os nomes do `busca.yaml` (principais, sinônimos, arredores) e avalia cada `Listing`, devolvendo um `Resultado`:
+
+```python
+@dataclass
+class Resultado:
+    passou: bool
+    reprovas: list[str]      # "banheiros 1 < 2", "bairro Messejana fora do raio (4,1 km de Montese)"
+    faltando: list[str]      # obrigatório não informado -> passa com aviso
+    bairro_alvo: str | None  # bairro principal a que ele "pertence"
+    via: "principal" | "raio" | "arredor_nome"
+    distancia_km: float | None
+```
+
+A ordem das regras de bairro importa:
+1. **Nome principal primeiro**, mesmo que a coordenada esteja longe. A coordenada vem do portal e às vezes está errada; o nome que o anunciante escolheu é mais confiável para os bairros que queremos.
+2. **Com coordenada**, vale só o raio de 1,5 km (`plano/00`). Um "Damas" com coordenada a 4 km reprova.
+3. **Sem coordenada**, vale a lista de arredores por nome.
+
+O `Resultado` não é guardado no banco. A mensagem chama o filtro de novo na hora de formatar (é determinístico), para saber o que falta e por qual via o anúncio passou.
+
+**Geo (`pipeline/geo.py`).** Haversine (distância sobre a esfera) e "centroide mais próximo" por força bruta: são 10 bairros, então não vale índice espacial. Os centroides vêm de `config/bairros.yaml`, gerado por `scripts/gerar_bairros.py` com uma consulta ao Nominatim por bairro (ADR 0004).
+
+**Fila (`alertas.py` + `repo.py`).** O `coletar_portal` agora devolve `novos_ids` (o `upsert_listings` passou a devolver a lista, não só a contagem). Para cada novo que passa:
+
+```python
+cluster = repo.garantir_cluster(conn, item.id)      # 1 cluster por anúncio até a Fase 4
+repo.enfileirar_alerta(conn, cluster, item.id)      # INSERT OR IGNORE
+```
+
+"Nenhum anúncio alertado duas vezes" é garantido pelo banco, não pelo código: a migração `0003` cria `UNIQUE INDEX ... ON alerts(cluster_id) WHERE tipo = 'novo'`. Mesmo um bug que tente enfileirar de novo vira um `INSERT OR IGNORE` sem efeito. O índice é parcial porque a queda de preço (Fase 5) vai poder repetir.
+
+**Envio (`envio.py` + `telegram.py`).** `enviar_pendentes`:
+1. pega até 20 alertas;
+2. manda o álbum (`sendMediaGroup` com até 4 fotos, ou `sendPhoto` se houver uma só);
+3. manda o texto com os botões;
+4. só então grava `enviado_em` e `telegram_message_id` e põe o imóvel em `user_status='novo'`.
+
+Se o texto falhar, o alerta fica pendente e o erro vai para `alerts.erro`. Se o erro for 401, 403 ou 404 (token, bot bloqueado, chat errado), o envio para na hora, para não repetir o mesmo erro 20 vezes. A foto é opcional: uma foto que falha não segura o alerta.
+
+O token vai na URL da Bot API, então o cliente embrulha qualquer exceção de rede num `TelegramErro` que só tem o nome do erro:
+
+```python
+except Exception as e:  # a mensagem original pode conter a URL com o token
+    raise TelegramErro(metodo, None, f"falha de rede ({type(e).__name__})") from None
+```
+
+O `from None` também corta o traceback encadeado, que mostraria a URL.
+
+**Clique (`envio.processar_clique`).** Recebe o update inteiro do Telegram, que o n8n repassa sem mexer. Ele:
+1. confere se o chat é o `TELEGRAM_CHAT_ID`, porque o webhook é público;
+2. interpreta `callback_data = "fb:<cluster>:<ação>"`;
+3. grava em `feedback_events` (`de` → `para`) e atualiza `user_status`; clique repetido no mesmo status não gera evento;
+4. reformata a mensagem com a linha "Status" e o botão ativo marcado ✅, e edita com `editMessageText`;
+5. responde o clique (`answerCallbackQuery`), senão o botão fica girando no celular.
+
+**API e n8n.** `POST /runs` roda `rodar_portais`, que também é usada pelo `imovelspy run`, para as duas portas de entrada não terem cópias da lógica. Uma `threading.Lock` impede duas rodadas ao mesmo tempo (409). Os workflows são só fios:
+
+```
+[Casa] Agendador:      Schedule 0 8,12,16,20 * * *  → POST /runs → POST /alerts/send
+[Casa] Enviar alertas: Schedule 30 8-23 * * *       → POST /alerts/send
+[Casa] Callbacks:      Telegram Trigger (callback_query) → POST /feedback {{ $json }}
+```
+
+### Decisões e alternativas descartadas
+
+- **O Python envia ao Telegram (ADR 0005).** O nó Telegram do n8n não monta álbum de tamanho variável nem teclado dinâmico, e o nó HTTP não usa a credencial do Telegram. A alternativa eram 4 ramos no workflow (1 a 4 fotos) e botões fixos, frágil e sem teste.
+- **Backfill do estoque**, decisão do usuário. Sem ele, os 211 anúncios da Fase 2 nunca seriam avisados. O comando fica útil sempre que um filtro mudar.
+- **Escutar só em `127.0.0.1`.** Testei de dentro do contêiner do n8n: `wget http://host.docker.internal:8787/health` funciona, porque o Docker Desktop encaminha para o localhost do Windows. Não foi preciso abrir a porta na rede. O token da API (`IMOVELSPY_API_TOKEN`) ficou opcional.
+- **Sem botão "Desfazer" nesta fase.** O outro botão já desfaz: de ⭐ para 👎 e volta. Motivos de descarte e os outros status são da Fase 7.
+- **Centroide do OSM, e não um polígono do bairro.** Medir até a borda seria mais justo com bairros grandes, mas exigiria guardar e testar polígonos. A regra do plano fala em "centroide".
+- **Mensagem sem nota, riscos e mediana do m²**, como pede a fase. O preço do m² do próprio anúncio já aparece.
+- **`elevador` não informado aparece como "elevador não informado"**, não como "sem elevador": o ZAP só marca quando tem.
+
+### O que deu errado e como resolvi
+
+- **O Montese não saiu no Nominatim:** o resultado vinha sem o campo `city` no endereço. Passei a aceitar a cidade pelo `display_name` também.
+- **O ruff sugeriu trocar `linha.keys()` por `linha`** num `sqlite3.Row`. Estaria errado: iterar um `Row` devolve os **valores**. Ficou com `noqa` e um comentário explicando.
+- **Testes de migração quebravam a cada migração nova** (contavam 2, depois 3). Agora contam os arquivos da pasta.
+- **Coordenada errada no portal:** um anúncio da "Barra do Ceará" aparece a 0,8 km de Farias Brito, quando o bairro fica a uns 5 km. Passa no raio. Anotado em `trabalhos-futuros.md`.
+
+### Se fosse fazer na mão
+
+1. `scripts/gerar_bairros.py`: para cada bairro principal, GET em `https://nominatim.openstreetmap.org/search?q=<bairro>, Fortaleza, Ceará, Brasil&format=jsonv2&addressdetails=1`, com User-Agent próprio e 1 s entre consultas. Escolher o resultado `boundary` em Fortaleza e gravar lat/lon em `config/bairros.yaml`.
+2. `pipeline/geo.py` (haversine) e `pipeline/filters.py` (regras acima).
+3. Migração `0003_alertas.sql` com as colunas novas de `alerts` e o índice único parcial.
+4. Em `repo.py`: `garantir_cluster`, `enfileirar_alerta`, `alertas_pendentes`, `marcar_alerta_enviado`, `registrar_feedback`, `status_atual`.
+5. `alertas.py` (fila e formatação), `telegram.py` (cliente com `chamar(metodo, **payload)`), `envio.py` (envio e clique).
+6. Endpoints em `api.py`; comandos `alerts backfill`, `alerts send` e `telegram chat-id` na CLI.
+7. Workflows do n8n: três, com os nós da seção acima. Importar, escolher a credencial no Telegram Trigger, ativar.
+8. BotFather → token no `.env` → `/start` no bot → `imovelspy telegram chat-id` → `alerts backfill` → `alerts send --limite 3`.
+
+### Como testar
+
+```bash
+uv run pytest                                  # 121 passed (offline, Telegram e portal falsos)
+uv run ruff check
+uv run imovelspy alerts backfill               # avaliados=211 passaram=36 enfileirados=36 (1ª vez)
+uv run imovelspy alerts send --limite 3        # 3 alertas chegam no bot, com álbum
+curl http://127.0.0.1:8787/alerts/pending      # com o serve no ar: a fila restante
+```
+
+### Pendências
+
+- **Teste real dos botões e importação dos workflows no n8n:** dependem do usuário (credencial `[Casa] Telegram Apto Hunter`, importar, ativar). Passo a passo em `docs/operacao.md`. *A fase só fecha depois desse teste.*
+- 33 alertas do backfill ainda na fila. Saem 20 por hora pelo `[Casa] Enviar alertas`, ou com `imovelspy alerts send`.
+- Anúncios de "repasse" (preço = ágio) passam no filtro. Já anotado em `trabalhos-futuros.md` desde a Fase 0; vale priorizar.
+- A mesma oferta aparece duas vezes (ex.: dois "Jacarecanga, R$ 470 mil, 80 m²" com ids diferentes). É a deduplicação da Fase 4.

@@ -2,9 +2,23 @@
 
 Como o sistema funciona hoje, na ordem em que as coisas acontecem. Etapas marcadas *(pendente)* ainda não existem.
 
-## 1. Agendamento *(pendente — Fase 3)*
+## Visão geral (Fase 3)
 
-O n8n (`[Casa] Agendador`) chama `POST /runs` às 8h, 12h, 16h e 20h. Horários em `config/busca.yaml > coleta.horarios`.
+```
+n8n [Casa] Agendador (8h, 12h, 16h, 20h)
+  └─ POST /runs ─► coleta ZAP ─► grava listings ─► filtro nos NOVOS ─► alerts (fila)
+  │                    └─ bloqueio/erro de schema ─► aviso no Telegram
+  └─ POST /alerts/send ─► Telegram: álbum (até 4 fotos) + texto com ⭐/👎
+n8n [Casa] Enviar alertas (de hora em hora, 8h–23h) ─► POST /alerts/send (o que sobrou)
+Você clica ⭐ ou 👎 ─► Telegram ─► n8n [Casa] Callbacks (Telegram Trigger)
+  └─ POST /feedback (update inteiro) ─► feedback_events + user_status ─► edita a mensagem
+```
+
+O n8n só agenda e repassa. Quem filtra, formata, envia e grava é o `imovelspy` (ADR 0005).
+
+## 1. Agendamento
+
+O workflow `[Casa] Agendador` chama `POST /runs` às 8h, 12h, 16h e 20h (fuso America/Fortaleza) e, em seguida, `POST /alerts/send`. Os horários estão no próprio workflow e espelham `config/busca.yaml > coleta.horarios`.
 
 ## 2. Coleta *(ZAP pronto; OLX na Fase 4)*
 
@@ -37,17 +51,47 @@ No ZAP: IPTU vem anual e é dividido por 12; quartos e área vêm como lista (`[
 
 ## 4. Deduplicação *(pendente — Fase 4)*
 
-## 5. Filtros *(pendente — Fase 3)*
+## 5. Filtros
 
-Valores em `config/busca.yaml > filtros` e `bairros`.
+Código: `pipeline/filters.py` (`Filtro.avaliar`). Só os anúncios **novos** da rodada são avaliados; o estoque antigo entrou na fila uma vez, com `imovelspy alerts backfill`.
+
+1. **Preço** acima de `preco_max`, ou **quartos/banheiros/vagas** abaixo do mínimo: reprova. Campo **ausente** passa, com a marca "⚠️ Dado faltando".
+2. **Bairro**, na ordem:
+   - nome normalizado (sem acento, minúsculo, hífen vira espaço) de um bairro principal passa; `sinonimos` traduz antes (Gentilândia = Benfica);
+   - senão, **com coordenada**: passa se estiver a até 1,5 km (haversine) do centroide de um bairro principal (`config/bairros.yaml`, ADR 0004);
+   - senão, **sem coordenada**: passa se o nome estiver em `arredores_por_nome`.
+3. Elevador: só informativo.
+
+Na primeira análise do estoque, 36 de 211 passaram: 18 pelo nome e 18 pelo raio. A maioria dos reprovados foi por bairro (172) e por banheiros (95).
+
+## 5b. Fila de alertas
+
+Anúncio novo que passou ganha um cluster (por enquanto, um por anúncio; a deduplicação da Fase 4 junta) e uma linha em `alerts` com `enviado_em` vazio. Um índice único (`cluster_id` com `tipo='novo'`) garante que nenhum imóvel entra na fila duas vezes.
 
 ## 6. Histórico de preço e estatística de bairro *(pendente — Fase 5)*
 
 ## 7. Nota e riscos (LLM) *(pendente — Fase 6)*
 
-## 8. Alerta no Telegram *(pendente — Fase 3)*
+## 8. Alerta no Telegram
 
-## 9. Feedback *(pendente — Fase 7)*
+`POST /alerts/send` (ou `imovelspy alerts send`) pega até 20 pendentes. Para cada um:
+
+1. Envia as fotos: até 4, como álbum (`sendMediaGroup`), ou `sendPhoto` se houver uma só. Se a foto falhar, o alerta segue só com o texto.
+2. Envia o texto com os botões ⭐ Interessa / 👎 Descartar (`callback_data = fb:<cluster>:<ação>`).
+3. Só então marca `enviado_em` e `telegram_message_id`, e põe o imóvel em `user_status = novo`. Se o texto falhar, o alerta continua pendente, com o erro em `alerts.erro`.
+
+Há 1 s de pausa entre alertas (limite do Telegram). O formato da mensagem está em `alertas.formatar`, ainda sem nota e sem riscos (Fases 5 e 6).
+
+## 9. Clique nos botões
+
+O Telegram manda o clique para o webhook do `[Casa] Callbacks`, que repassa o update a `POST /feedback`. O `imovelspy`:
+
+1. ignora cliques de outro chat que não o `TELEGRAM_CHAT_ID`;
+2. grava o evento em `feedback_events` (`de` → `para`) e atualiza `user_status`; clicar de novo no mesmo status não gera evento;
+3. edita a mensagem original: acrescenta a linha "Status" e marca o botão ativo com ✅;
+4. responde o clique (o "Marcado: …" que aparece no topo do Telegram).
+
+Nesta fase só existem `interessa` e `descartado` (sem motivo). Os outros status e motivos vêm na Fase 7.
 
 ## 10. Relatórios *(pendente — Fase 7)*
 
