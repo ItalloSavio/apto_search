@@ -38,14 +38,14 @@ uv run imovelspy serve            # http://127.0.0.1:8787
 | Comando | O que faz |
 | --- | --- |
 | `uv run imovelspy db init` | Cria/atualiza o banco |
-| `uv run imovelspy serve` | Sobe a API para o n8n |
+| `uv run imovelspy serve` | Sobe a API para o n8n e o ouvinte dos cliques |
 | `uv run imovelspy scrape --site zap --dry-run` | Busca 1 página e mostra a tabela, sem gravar anúncios (conta no teto diário) |
 | `uv run imovelspy scrape --site zap --dry-run --salvar-resposta ARQ` | Idem, e grava a resposta crua (para renovar fixture; nunca versionar) |
 | `uv run imovelspy scrape --site zap` | Rodada completa em um portal: grava anúncios e `source_runs`. A 1ª vez é a carga inicial |
 | `uv run imovelspy run` | Rodada completa (o mesmo que `POST /runs`): coleta, filtro e fila de alertas |
 | `uv run imovelspy alerts backfill` | Põe na fila os anúncios ativos que passam no filtro e nunca foram alertados (use ao mudar filtros) |
 | `uv run imovelspy alerts send [--limite 20]` | Envia a fila para o Telegram |
-| `uv run imovelspy telegram chat-id` | Descobre o chat id pelo `/start` e grava no `.env` (só antes de ativar o `[Casa] Callbacks`) |
+| `uv run imovelspy telegram chat-id` | Descobre o chat id pelo `/start` e grava no `.env` (com o `serve` parado) |
 
 No Windows, se a tabela quebrar com erro de encoding, rode com `PYTHONIOENCODING=utf-8`.
 
@@ -53,25 +53,28 @@ No Windows, se a tabela quebrar com erro de encoding, rode com `PYTHONIOENCODING
 
 1. No Telegram, fale com **@BotFather**, `/newbot`, nome `Apto Hunter`, username terminado em `bot`. Copie o token. **Não reaproveite o bot do Job Hunter.**
 2. No `.env`: `TELEGRAM_BOT_TOKEN=<token>`.
-3. Mande `/start` para o bot novo e rode `uv run imovelspy telegram chat-id`. Ele grava `TELEGRAM_CHAT_ID` no `.env`. Isso precisa ser feito **antes** de ativar o workflow `[Casa] Callbacks`: depois disso, o webhook do n8n desliga o `getUpdates`.
+3. Mande `/start` para o bot novo e rode `uv run imovelspy telegram chat-id` com o `serve` **parado** (os dois usam `getUpdates`). Ele grava `TELEGRAM_CHAT_ID` no `.env`.
 4. Teste: `uv run imovelspy alerts send --limite 1`.
 
 ## n8n: importar os workflows
 
-O n8n é o mesmo do Job Hunter (Docker, `http://localhost:5678`), mas os workflows e a credencial do Apto Hunter são separados: prefixo `[Casa]`, tag `casa`. Não altere nenhum workflow sem esse prefixo.
+O n8n é o mesmo do Job Hunter (Docker, `http://localhost:5678`), mas os workflows do Apto Hunter são separados: prefixo `[Casa]`, tag `casa`. Não altere nenhum workflow sem esse prefixo. **O Apto Hunter não usa credencial de Telegram no n8n** (ADR 0006): os cliques são recebidos pelo próprio `imovelspy serve`.
 
-1. **Credencial:** no n8n, *Credentials* → *Add credential* → **Telegram API**. Nome: `[Casa] Telegram Apto Hunter`. *Access Token*: o mesmo token do `.env`. Salve (o teste deve passar).
-2. **Importar:** *Workflows* → *Add workflow* → menu `⋯` → *Import from File*. Importe, um de cada vez:
-   - `n8n/casa-agendador.json`
-   - `n8n/casa-enviar-alertas.json`
-   - `n8n/casa-callbacks.json`
-   Salve cada um depois de importar. Se a tag `casa` não vier, acrescente à mão.
-3. **Ligar a credencial:** no `[Casa] Callbacks`, abra o nó *Clique no botão* e escolha a credencial `[Casa] Telegram Apto Hunter`. Os outros dois workflows não usam credencial.
-4. **Subir o serviço** antes de ativar: `uv run imovelspy serve`. Os workflows chamam `http://host.docker.internal:8787`.
-5. **Ativar** os três (chave *Active* no topo). Ao ativar o `[Casa] Callbacks`, o n8n registra o webhook do bot no Telegram.
-6. **Testar:** clique ⭐ num alerta. A mensagem deve ganhar a linha "Status: ⭐ Interessa". No n8n, *Executions* do `[Casa] Callbacks` mostra a chamada.
+1. **Subir o serviço** antes de ativar: `uv run imovelspy serve`. Os workflows chamam `http://host.docker.internal:8787`.
+2. **Importar:** *Workflows* → *Add workflow* → menu `⋯` → *Import from File*. Importe e salve, um de cada vez:
+   - `n8n/casa-agendador.json`: 8h, 12h, 16h e 20h → `POST /runs` → `POST /alerts/send`
+   - `n8n/casa-enviar-alertas.json`: de hora em hora, das 8h às 23h → `POST /alerts/send`
+   Se a tag `casa` não vier, acrescente à mão.
+3. **Ativar** os dois (chave *Active* no topo).
+4. **Testar:** abra o `[Casa] Enviar alertas` e clique em *Execute workflow*. Os alertas pendentes chegam no bot.
 
 Se usar `IMOVELSPY_API_TOKEN`, acrescente em cada nó HTTP o header `X-Imovelspy-Token` com o valor.
+
+## Botões (cliques)
+
+Os cliques em ⭐/👎 são buscados pelo `imovelspy serve`, numa thread de long polling. O `/health` mostra `"ouvinte_cliques": {"ligado": true, ...}`. Com o serviço parado, o clique fica guardado no Telegram por até 24 h e é processado quando ele volta.
+
+Não rode dois `serve` ao mesmo tempo, nem registre webhook no bot: o Telegram recusa (409).
 
 ## Configuração
 

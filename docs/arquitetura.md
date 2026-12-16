@@ -2,7 +2,7 @@
 
 Este arquivo descreve o que **existe hoje**. O plano completo está em `plano/01-arquitetura.md`.
 
-Situação após a Fase 3: fluxo ponta a ponta com o ZAP. Coleta, filtro, fila de alertas, envio ao Telegram pelo próprio `imovelspy` (ADR 0005), botões ⭐/👎 e três workflows `[Casa]` no n8n. Ainda não há OLX, deduplicação, histórico de preço nem nota.
+Situação após a Fase 3: fluxo ponta a ponta com o ZAP. Coleta, filtro, fila de alertas, envio ao Telegram e recebimento dos cliques pelo próprio `imovelspy` (ADR 0005 e 0006), botões ⭐/👎 e dois workflows `[Casa]` no n8n, sem credencial do Telegram. Ainda não há OLX, deduplicação, histórico de preço nem nota.
 
 ## Componentes
 
@@ -36,7 +36,8 @@ cli.py (Typer) ──────────────┬──────�
 | `src/imovelspy/envio.py` | `enviar_pendentes` (fila → Telegram) e `processar_clique` |
 | `src/imovelspy/telegram.py` | cliente da Bot API; erros nunca carregam o token |
 | `config/bairros.yaml` | centroide dos 10 bairros principais (OSM, ADR 0004) |
-| `n8n/*.json` | workflows `[Casa] Agendador`, `[Casa] Enviar alertas`, `[Casa] Callbacks` |
+| `src/imovelspy/cliques.py` | `OuvinteCliques`: thread de long polling dos cliques, ligada pelo `serve` |
+| `n8n/*.json` | workflows `[Casa] Agendador` e `[Casa] Enviar alertas` (só HTTP) |
 | `src/imovelspy/texto.py` | `normalizar()` de nomes (sem acento, minúsculo, sem hífen) |
 | `src/imovelspy/store/db.py` | Conexão SQLite e migrações numeradas |
 | `src/imovelspy/store/migrations/` | `0001_init.sql` (todas as tabelas), `0002_publicacao_e_ausencia.sql`, `0003_alertas.sql` |
@@ -63,12 +64,12 @@ Colunas além do plano:
 
 | Método | Rota | Estado |
 | --- | --- | --- |
-| GET | `/health` | Status por portal: `ultima_rodada`, `suspenso_ate`, `requisicoes_hoje`. Sem token |
+| GET | `/health` | Status por portal (`ultima_rodada`, `suspenso_ate`, `requisicoes_hoje`) e do `ouvinte_cliques`. Sem token |
 | POST | `/runs` | Corpo opcional `{"sites": ["zap"]}`. Coleta, filtra, enfileira e avisa bloqueio no Telegram. 409 se já houver rodada |
 | POST | `/alerts/send` | Corpo opcional `{"limite": 20}`. Envia a fila. 503 se o Telegram não está no `.env` |
 | GET | `/alerts/pending` | Fila com texto, fotos e teclado prontos (para conferir) |
 | POST | `/alerts/{id}/sent` | `{"telegram_message_id": N}`: marca envio feito por fora |
-| POST | `/feedback` | Update do Telegram (do n8n) ou `{"cluster_id": N, "acao": "interessa"\|"descartado"}` |
+| POST | `/feedback` | Update do Telegram ou `{"cluster_id": N, "acao": "interessa"\|"descartado"}` |
 | demais | `/listings/...`, `/pipeline`, `/reports/weekly` | Fases 5 a 7 |
 
 Com `IMOVELSPY_API_TOKEN` no `.env`, toda rota menos `/health` exige o header `X-Imovelspy-Token`. O serviço escuta em `127.0.0.1`; o n8n (Docker Desktop) alcança em `http://host.docker.internal:8787`.

@@ -10,11 +10,11 @@ n8n [Casa] Agendador (8h, 12h, 16h, 20h)
   │                    └─ bloqueio/erro de schema ─► aviso no Telegram
   └─ POST /alerts/send ─► Telegram: álbum (até 4 fotos) + texto com ⭐/👎
 n8n [Casa] Enviar alertas (de hora em hora, 8h–23h) ─► POST /alerts/send (o que sobrou)
-Você clica ⭐ ou 👎 ─► Telegram ─► n8n [Casa] Callbacks (Telegram Trigger)
-  └─ POST /feedback (update inteiro) ─► feedback_events + user_status ─► edita a mensagem
+Você clica ⭐ ou 👎 ─► Telegram ◄── imovelspy serve (getUpdates, long polling)
+  └─ processar_clique ─► feedback_events + user_status ─► edita a mensagem
 ```
 
-O n8n só agenda e repassa. Quem filtra, formata, envia e grava é o `imovelspy` (ADR 0005).
+O n8n só agenda e chama o serviço por HTTP, sem credencial do Telegram. Quem filtra, formata, envia, recebe os cliques e grava é o `imovelspy` (ADR 0005 e 0006).
 
 ## 1. Agendamento
 
@@ -84,7 +84,7 @@ Há 1 s de pausa entre alertas (limite do Telegram). O formato da mensagem está
 
 ## 9. Clique nos botões
 
-O Telegram manda o clique para o webhook do `[Casa] Callbacks`, que repassa o update a `POST /feedback`. O `imovelspy`:
+O `imovelspy serve` mantém uma thread (`cliques.OuvinteCliques`) chamando `getUpdates` com espera de 25 s, só para cliques. Cada clique vai para `envio.processar_clique`, o mesmo código do `POST /feedback`, que:
 
 1. ignora cliques de outro chat que não o `TELEGRAM_CHAT_ID`;
 2. grava o evento em `feedback_events` (`de` → `para`) e atualiza `user_status`; clicar de novo no mesmo status não gera evento;

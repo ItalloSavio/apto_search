@@ -481,7 +481,36 @@ curl http://127.0.0.1:8787/alerts/pending      # com o serve no ar: a fila resta
 
 ### Pendências
 
-- **Teste real dos botões e importação dos workflows no n8n:** dependem do usuário (credencial `[Casa] Telegram Apto Hunter`, importar, ativar). Passo a passo em `docs/operacao.md`. *A fase só fecha depois desse teste.*
+- **Teste real dos botões e importação dos workflows no n8n:** dependem do usuário. Passo a passo em `docs/operacao.md`. *A fase só fecha depois desse teste.* (Ver a nota de 16/12 abaixo: sem credencial no n8n.)
 - 33 alertas do backfill ainda na fila. Saem 20 por hora pelo `[Casa] Enviar alertas`, ou com `imovelspy alerts send`.
 - Anúncios de "repasse" (preço = ágio) passam no filtro. Já anotado em `trabalhos-futuros.md` desde a Fase 0; vale priorizar.
 - A mesma oferta aparece duas vezes (ex.: dois "Jacarecanga, R$ 470 mil, 80 m²" com ids diferentes). É a deduplicação da Fase 4.
+
+### Nota de 16/12/2026: cliques por long polling (ADR 0006)
+
+O n8n do usuário só aceita uma credencial de Telegram, e ela é do Job Hunter. Por isso o workflow `[Casa] Callbacks` (Telegram Trigger) foi removido, e o próprio `imovelspy serve` passou a buscar os cliques.
+
+**Como funciona.** O `serve` cria o app com `create_app(ouvir_cliques=True)`. No ciclo de vida do FastAPI (`lifespan`), ele liga uma thread daemon (`cliques.OuvinteCliques`) que repete:
+
+```python
+updates = tg.atualizacoes(offset, espera_s=25, tipos=["callback_query"])
+for u in updates:
+    offset = u["update_id"] + 1        # confirma antes de processar: erro não trava a fila
+    envio.processar_clique(conn, busca, centroides, tg, u)
+```
+
+O `getUpdates` com `timeout=25` é o "long polling": o Telegram segura a conexão até chegar um clique, ou até 25 s. Assim o clique aparece quase na hora, sem martelar a API. Mandar `offset = último + 1` é como se confirma ao Telegram o que já foi lido. Falhas de rede esperam 5, 10, 30 e 60 s; um 401 (token recusado) desliga o ouvinte.
+
+**Por que long polling, e não webhook próprio.** Um webhook exigiria URL pública só para o Apto Hunter. O cloudflared existente é do Job Hunter, e mexer nele quebraria a separação. O long polling só faz conexões de saída.
+
+**Consequência.** Os cliques dependem do `serve` estar no ar, a mesma condição da coleta. Clique com o serviço parado espera até 24 h no Telegram.
+
+**Teste.** `tests/test_cliques.py`, com 6 testes:
+- a rodada processa os cliques e avança o offset;
+- um clique com erro não trava a fila;
+- a thread sobrevive a um erro e para quando pedido;
+- um 401 desliga o ouvinte;
+- o app liga o ouvinte e o `/health` mostra isso;
+- sem Telegram no `.env`, o app sobe sem ouvinte.
+
+Ao subir o `serve` de verdade, as 7 atualizações guardadas no bot foram consumidas. Eram mensagens comuns (`/start`), nenhum clique.

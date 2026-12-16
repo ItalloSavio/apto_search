@@ -85,19 +85,18 @@ Ou `curl http://127.0.0.1:8787/health` com o serviço no ar.
 
 ## Bot não responde aos botões
 
-**Sintoma.** Você clica ⭐ ou 👎 e a mensagem não muda (o Telegram fica "carregando" no botão).
+**Sintoma.** Você clica ⭐ ou 👎 e a mensagem não muda (o botão fica "carregando").
 
 **Diagnóstico.**
-1. O `imovelspy serve` está no ar? `curl http://127.0.0.1:8787/health`.
-2. O workflow `[Casa] Callbacks` está **ativo** no n8n? Veja em *Executions* se o clique chegou.
-3. O webhook está registrado? Com o serviço parado ou não:
+1. O `imovelspy serve` está no ar? `curl http://127.0.0.1:8787/health` e veja `ouvinte_cliques.ligado`.
+2. `ligado: false` com o serviço no ar: o `.env` não tem `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`, ou o token foi recusado (401). O log do `serve` diz qual.
+3. Log com `telegram 409`: há outro `serve` rodando, ou alguém registrou um webhook no bot. Para conferir o webhook:
    ```bash
    uv run python -c "from imovelspy.config import carregar_env; carregar_env(); from imovelspy.telegram import Telegram; print(Telegram.do_env().chamar('getWebhookInfo'))"
    ```
-   `url` vazio quer dizer que o `[Casa] Callbacks` não está ativo. `last_error_message` mostra o erro do n8n.
-4. A execução chegou, mas o `POST /feedback` falhou: veja a resposta no nó HTTP. `ignorado: chat desconhecido` quer dizer que o `TELEGRAM_CHAT_ID` do `.env` não é o da conversa.
+4. Log com `clique: {'ok': False, 'ignorado': 'chat desconhecido'}`: o `TELEGRAM_CHAT_ID` do `.env` não é o da conversa.
 
-**Correção.** Suba o serviço, ative o workflow (desativar e ativar de novo registra o webhook outra vez) ou corrija o `TELEGRAM_CHAT_ID`.
+**Correção.** Suba o serviço, ou pare o `serve` duplicado. Se houver webhook, apague com `Telegram.do_env().chamar('deleteWebhook')`. Se o chat estiver errado, corrija o `TELEGRAM_CHAT_ID`. Cliques feitos nas últimas 24 h são processados quando o ouvinte volta.
 
 ---
 
