@@ -1,0 +1,126 @@
+{
+  "name": "[Casa] Agendador",
+  "nodes": [
+    {
+      "id": "aeebfabe-5c55-43aa-9698-1918329ffcd8",
+      "name": "8h, 12h, 16h, 20h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8,12,16,20 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0f7b040c-e0d5-457e-ae99-c449554b7ce8",
+      "name": "Rodar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a7859f86-5963-4383-9cdf-fe50a8c0fb5d",
+      "name": "POST /runs (coleta + fila)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/runs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "9df4c20a-abc2-4bfe-8218-454fbecdfc00",
+      "name": "POST /alerts/send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/alerts/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limite\": 20}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "8h, 12h, 16h, 20h": {
+      "main": [
+        [
+          {
+            "node": "POST /runs (coleta + fila)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rodar agora": {
+      "main": [
+        [
+          {
+            "node": "POST /runs (coleta + fila)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /runs (coleta + fila)": {
+      "main": [
+        [
+          {
+            "node": "POST /alerts/send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Fortaleza",
+    "saveManualExecutions": true
+  },
+  "tags": [
+    {
+      "name": "casa"
+    }
+  ],
+  "pinData": {},
+  "meta": {
+    "apto_hunter": "Coleta 4x/dia e envia a fila. Bloqueio de portal é avisado pelo próprio /runs."
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "name": "[Casa] Enviar alertas",
+  "nodes": [
+    {
+      "id": "d6eab5bd-dafa-4d8c-a224-62e835105101",
+      "name": "De hora em hora (8h-23h)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8-23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d338edf8-83f7-4040-90cf-4a3c58a60a4e",
+      "name": "Rodar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "924892fa-27d5-4c86-bd16-509b478c889f",
+      "name": "POST /alerts/send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/alerts/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"limite\": 20}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "De hora em hora (8h-23h)": {
+      "main": [
+        [
+          {
+            "node": "POST /alerts/send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rodar agora": {
+      "main": [
+        [
+          {
+            "node": "POST /alerts/send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Fortaleza",
+    "saveManualExecutions": true
+  },
+  "tags": [
+    {
+      "name": "casa"
+    }
+  ],
+  "pinData": {},
+  "meta": {
+    "apto_hunter": "Esvazia a fila (alertas que sobraram ou falharam). Não faz requisição a portal."
+  }
+}
