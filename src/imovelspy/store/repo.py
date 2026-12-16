@@ -129,10 +129,10 @@ def ids_conhecidos(conn: sqlite3.Connection, portal: str) -> set[str]:
 
 def upsert_listings(
     conn: sqlite3.Connection, listings: Iterable[Listing], quando: datetime | None = None
-) -> int:
-    """Insere os novos e atualiza os já vistos (last_seen, ativo=1). Devolve quantos novos."""
+) -> list[str]:
+    """Insere os novos e atualiza os já vistos (last_seen, ativo=1). Devolve os ids novos."""
     quando_iso = _iso(quando or agora())
-    novos = 0
+    novos: list[str] = []
     colunas = ", ".join(_CAMPOS_DO_PORTAL)
     marcas = ", ".join("?" for _ in _CAMPOS_DO_PORTAL)
     atualiza = ", ".join(f"{c}=excluded.{c}" for c in _CAMPOS_DO_PORTAL)
@@ -147,7 +147,7 @@ def upsert_listings(
             (item.id, *valores, quando_iso, quando_iso),
         )
         if not existe:
-            novos += 1
+            novos.append(item.id)
     conn.commit()
     return novos
 
@@ -187,3 +187,133 @@ def marcar_ausentes(
         desativados += cur.rowcount
     conn.commit()
     return desativados
+
+
+def ler_listing(conn: sqlite3.Connection, listing_id: str) -> Listing | None:
+    linha = conn.execute("SELECT * FROM listings WHERE id=?", (listing_id,)).fetchone()
+    return _row_para_listing(linha) if linha else None
+
+
+def _row_para_listing(linha: sqlite3.Row) -> Listing:
+    campos = set(Listing.model_fields)
+    # Iterar um sqlite3.Row devolve os valores; as chaves só vêm de .keys().
+    d = {k: linha[k] for k in linha.keys() if k in campos}  # noqa: SIM118
+    d["fotos"] = json.loads(d.get("fotos") or "[]")
+    for campo in ("elevador", "ativo"):
+        if d.get(campo) is not None:
+            d[campo] = bool(d[campo])
+    return Listing(**d)
+
+
+def listings_ativos(conn: sqlite3.Connection) -> list[Listing]:
+    return [_row_para_listing(r) for r in conn.execute("SELECT * FROM listings WHERE ativo=1")]
+
+
+# --- clusters, alertas, status ---------------------------------------------
+
+
+def garantir_cluster(conn: sqlite3.Connection, listing_id: str) -> int:
+    """Cluster do anúncio; cria um só para ele se não tiver (a dedupe da Fase 4 junta)."""
+    linha = conn.execute("SELECT cluster_id FROM listings WHERE id=?", (listing_id,)).fetchone()
+    if linha is None:
+        raise KeyError(listing_id)
+    if linha[0] is not None:
+        return linha[0]
+    cur = conn.execute(
+        "INSERT INTO clusters (listing_principal, criado_em) VALUES (?, ?)",
+        (listing_id, _iso(agora())),
+    )
+    conn.execute("UPDATE listings SET cluster_id=? WHERE id=?", (cur.lastrowid, listing_id))
+    conn.commit()
+    return cur.lastrowid
+
+
+def enfileirar_alerta(
+    conn: sqlite3.Connection, cluster_id: int, listing_id: str, tipo: str = "novo"
+) -> bool:
+    """Põe o alerta na fila. Devolve False se o cluster já teve alerta desse tipo."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO alerts (cluster_id, listing_id, tipo, criado_em)"
+        " VALUES (?, ?, ?, ?)",
+        (cluster_id, listing_id, tipo, _iso(agora())),
+    )
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def alertas_pendentes(conn: sqlite3.Connection, limite: int = 50) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM alerts WHERE enviado_em IS NULL ORDER BY id LIMIT ?", (limite,)
+    ).fetchall()
+
+
+def ler_alerta(conn: sqlite3.Connection, alerta_id: int) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM alerts WHERE id=?", (alerta_id,)).fetchone()
+
+
+def marcar_alerta_enviado(
+    conn: sqlite3.Connection, alerta_id: int, telegram_message_id: int
+) -> None:
+    """Grava o envio e deixa o imóvel no status `novo` (se ainda não tem status)."""
+    quando = _iso(agora())
+    conn.execute(
+        "UPDATE alerts SET enviado_em=?, telegram_message_id=?, erro=NULL WHERE id=?",
+        (quando, telegram_message_id, alerta_id),
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO user_status (cluster_id, status, atualizado_em)"
+        " SELECT cluster_id, 'novo', ? FROM alerts WHERE id=?",
+        (quando, alerta_id),
+    )
+    conn.commit()
+
+
+def marcar_alerta_erro(conn: sqlite3.Connection, alerta_id: int, erro: str) -> None:
+    conn.execute("UPDATE alerts SET erro=? WHERE id=?", (erro[:300], alerta_id))
+    conn.commit()
+
+
+def status_atual(conn: sqlite3.Connection, cluster_id: int) -> str | None:
+    linha = conn.execute(
+        "SELECT status FROM user_status WHERE cluster_id=?", (cluster_id,)
+    ).fetchone()
+    return linha[0] if linha else None
+
+
+def registrar_feedback(
+    conn: sqlite3.Connection,
+    cluster_id: int,
+    para: str,
+    motivo: str | None = None,
+    texto: str | None = None,
+) -> bool:
+    """Muda o status e grava o evento. Devolve False (sem evento) se já estava nele."""
+    de = status_atual(conn, cluster_id)
+    if de == para and motivo is None and texto is None:
+        return False
+    quando = _iso(agora())
+    conn.execute(
+        "INSERT INTO feedback_events (cluster_id, de, para, motivo, texto, criado_em)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (cluster_id, de, para, motivo, texto, quando),
+    )
+    conn.execute(
+        "INSERT INTO user_status (cluster_id, status, atualizado_em) VALUES (?, ?, ?)"
+        " ON CONFLICT(cluster_id) DO UPDATE SET status=excluded.status,"
+        " atualizado_em=excluded.atualizado_em",
+        (cluster_id, para, quando),
+    )
+    conn.commit()
+    return True
+
+
+def listing_do_cluster(conn: sqlite3.Connection, cluster_id: int) -> Listing | None:
+    """O anúncio que o alerta do cluster mostrou (ou o principal do cluster)."""
+    linha = conn.execute(
+        "SELECT listing_id FROM alerts WHERE cluster_id=? AND listing_id IS NOT NULL"
+        " ORDER BY id LIMIT 1",
+        (cluster_id,),
+    ).fetchone() or conn.execute(
+        "SELECT listing_principal FROM clusters WHERE id=?", (cluster_id,)
+    ).fetchone()
+    return ler_listing(conn, linha[0]) if linha and linha[0] else None

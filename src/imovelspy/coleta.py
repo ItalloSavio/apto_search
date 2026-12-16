@@ -38,6 +38,7 @@ class Rodada:
     desativados: int = 0
     suspenso_ate: datetime | None = None
     motivo_parada: str = ""
+    novos_ids: list[str] = field(default_factory=list)  # gravados pela 1ª vez agora
     ultima_resposta: str | None = None  # para renovar fixture (scrape --salvar-resposta)
 
 
@@ -147,7 +148,8 @@ def coletar_portal(
     if dry_run:
         run.novos = sum(1 for item in rodada.listings if item.id not in conhecidos)
     else:
-        run.novos = repo.upsert_listings(conn, rodada.listings, inicio)
+        rodada.novos_ids = repo.upsert_listings(conn, rodada.listings, inicio)
+        run.novos = len(rodada.novos_ids)
         rodada.desativados = _marcar_ausentes(conn, rodada, c.rodadas_para_inativar)
     run.fim = agora()
     repo.salvar_source_run(conn, run)  # a linha com `bloqueio` é o que suspende o portal

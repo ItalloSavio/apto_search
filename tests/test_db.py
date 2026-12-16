@@ -3,6 +3,9 @@ from datetime import UTC, datetime, timedelta
 from imovelspy.models import SourceRun
 from imovelspy.store import repo
 from imovelspy.store.db import conectar, init_db, migrar, tabelas
+from tests.conftest import RAIZ
+
+RAIZ_MIGRACOES = RAIZ / "src" / "imovelspy" / "store" / "migrations"
 
 TABELAS_DA_ARQUITETURA = {
     "listings", "clusters", "price_history", "bairro_stats", "scores",
@@ -13,7 +16,8 @@ TABELAS_DA_ARQUITETURA = {
 def test_init_cria_todas_as_tabelas(tmp_path):
     caminho, aplicadas = init_db(tmp_path / "sub" / "apto.db")
     assert caminho.exists()
-    assert aplicadas == ["0001_init.sql", "0002_publicacao_e_ausencia.sql"]
+    assert aplicadas[:2] == ["0001_init.sql", "0002_publicacao_e_ausencia.sql"]
+    assert aplicadas == sorted(aplicadas)
     conn = conectar(caminho)
     assert set(tabelas(conn)) >= TABELAS_DA_ARQUITETURA
     assert "schema_migrations" in tabelas(conn)
@@ -22,7 +26,8 @@ def test_init_cria_todas_as_tabelas(tmp_path):
 def test_init_e_idempotente(db_tmp):
     conn = conectar(db_tmp)
     assert migrar(conn) == []
-    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 2
+    n = conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
+    assert n == len(list((RAIZ_MIGRACOES).glob("[0-9][0-9][0-9][0-9]_*.sql")))
 
 
 def test_listings_tem_os_campos_do_modelo(db_tmp):
