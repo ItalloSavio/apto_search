@@ -30,7 +30,7 @@ class TelegramErro(Exception):
         super().__init__(f"telegram {metodo}: {codigo} {descricao}")
 
 
-def _transporte_http(token: str, timeout: float = 30) -> Transporte:
+def _transporte_http(token: str, timeout: float = 40) -> Transporte:
     from curl_cffi import requests as creq
 
     sessao = creq.Session()
@@ -125,6 +125,17 @@ class Telegram:
     def responder_clique(self, callback_query_id: str, texto: str = "") -> None:
         self.chamar("answerCallbackQuery", callback_query_id=callback_query_id, text=texto)
 
-    def atualizacoes(self) -> list[dict]:
-        """getUpdates: só funciona com o webhook (Telegram Trigger do n8n) desligado."""
-        return self.chamar("getUpdates", timeout=0)
+    def atualizacoes(
+        self, offset: int | None = None, espera_s: int = 0, tipos: list[str] | None = None
+    ) -> list[dict]:
+        """getUpdates (long polling): segura a conexão até `espera_s` esperando novidade.
+
+        Passar `offset = último update_id + 1` confirma ao Telegram o que já foi lido.
+        Só funciona se o bot não tiver webhook registrado.
+        """
+        payload: dict[str, Any] = {"timeout": espera_s}
+        if offset is not None:
+            payload["offset"] = offset
+        if tipos is not None:
+            payload["allowed_updates"] = tipos
+        return self.chamar("getUpdates", **payload)

@@ -167,7 +167,13 @@ def serve(
     from imovelspy.api import create_app
 
     carregar_env()
-    uvicorn.run(create_app(), host=host, port=port or porta_api())
+    import logging
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    # O ouvinte de cliques (long polling) só roda aqui, no serviço de verdade.
+    uvicorn.run(create_app(ouvir_cliques=True), host=host, port=port or porta_api())
 
 
 @db_app.command("init")

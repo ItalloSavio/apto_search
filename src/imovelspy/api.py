@@ -8,6 +8,9 @@ Rotas:
 - POST /alerts/{id}/sent     marca um alerta como enviado (envio feito por fora)
 - POST /feedback             clique num botão (update do Telegram) ou {cluster_id, acao}
 
+Com `ouvir_cliques=True` (o `imovelspy serve` liga), uma thread busca os cliques
+direto no Telegram por long polling (ADR 0006); o n8n não precisa de credencial.
+
 Se `IMOVELSPY_API_TOKEN` estiver no .env, toda rota menos /health exige o header
 `X-Imovelspy-Token` com esse valor.
 """
@@ -19,14 +22,15 @@ import os
 import secrets
 import sqlite3
 import threading
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, Header, HTTPException
 
 from imovelspy import __version__, alertas, envio
+from imovelspy.cliques import OuvinteCliques
 from imovelspy.coleta import Rodada, coletar_portal
 from imovelspy.config import ConfigInvalida, caminho_db, carregar_busca
 from imovelspy.http import pausa_entre_portais
@@ -128,12 +132,28 @@ def create_app(
     telegram: Callable[[], Telegram] | None = None,
     sessao_http: Any | None = None,
     dormir: Callable[[float], None] | None = None,
+    ouvir_cliques: bool = False,
 ) -> FastAPI:
     """`telegram`, `sessao_http` e `dormir` existem para os testes trocarem o mundo real."""
-    app = FastAPI(title="imovelspy", version=__version__)
     db_path = Path(db) if db else caminho_db()
     config_path = Path(config) if config else None
     fabrica_tg = telegram or Telegram.do_env
+    estado: dict[str, Any] = {"ouvinte": None}
+
+    @asynccontextmanager
+    async def ciclo(app: FastAPI) -> AsyncIterator[None]:
+        if ouvir_cliques:
+            try:
+                fabrica_tg()  # confere se o .env tem o Telegram antes de ligar a thread
+                estado["ouvinte"] = OuvinteCliques(db_path, config_path, centroides, fabrica_tg)
+                estado["ouvinte"].iniciar()
+            except TelegramNaoConfigurado as e:
+                log.warning("ouvinte de cliques não ligado: %s", e)
+        yield
+        if estado["ouvinte"]:
+            estado["ouvinte"].parar()
+
+    app = FastAPI(title="imovelspy", version=__version__, lifespan=ciclo)
     trava_rodada = threading.Lock()
     trava_envio = threading.Lock()
     extras: dict[str, Any] = {}
@@ -175,6 +195,10 @@ def create_app(
             "versao": __version__,
             "db_existe": db_path.exists(),
             "erro_config": erro_config,
+            "ouvinte_cliques": (
+                {"ligado": estado["ouvinte"].vivo, "processados": estado["ouvinte"].processados}
+                if estado["ouvinte"] else {"ligado": False}
+            ),
             "fontes": fontes,
         }
 
