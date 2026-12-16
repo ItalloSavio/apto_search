@@ -514,3 +514,16 @@ O `getUpdates` com `timeout=25` é o "long polling": o Telegram segura a conexã
 - sem Telegram no `.env`, o app sobe sem ouvinte.
 
 Ao subir o `serve` de verdade, as 7 atualizações guardadas no bot foram consumidas. Eram mensagens comuns (`/start`), nenhum clique.
+
+### Nota de 16/12/2026: fase fechada
+
+Critérios de aceite conferidos no uso real:
+
+- **Rodada real gera alerta:** 43 alertas enviados (36 do backfill e os novos da rodada disparada pelo n8n às 11:42), 3 na fila no momento do fechamento.
+- **Nenhum anúncio alertado duas vezes:** um alerta por cluster, garantido pelo índice único `alerts(cluster_id) WHERE tipo='novo'`.
+- **Botões gravam evento e editam a mensagem:** três cliques do usuário no imóvel 1 (⭐ → 👎 → ⭐) viraram três linhas em `feedback_events` (`novo→interessa`, `interessa→descartado`, `descartado→interessa`), e a mensagem foi editada a cada clique.
+- **Workflows em `n8n/` e Job Hunter intocado:** `[Casa] Agendador` e `[Casa] Enviar alertas` importados e ativos, sem credencial do Telegram (ADR 0006).
+
+Observação: quando o usuário subiu o `serve` no terminal dele com o meu ainda no ar, o log registrou `409 Conflict` ("terminated by other getUpdates request"). Era o esperado, com dois ouvintes no mesmo bot. O meu foi desligado em seguida. É o caso descrito em `docs/manutencao.md` ("Bot não responde aos botões", item 3).
+
+Próxima fase: 4 (OLX + deduplicação + alarme de fonte).
