@@ -130,19 +130,28 @@ def scrape(
 
 @app.command()
 def run(config: OpcaoConfig = None) -> None:
-    """Roda a coleta em todos os portais, um por vez, com pausa entre eles."""
-    from imovelspy.http import pausa_entre_portais
+    """Rodada completa (o mesmo que POST /runs): coleta, filtro e fila de alertas."""
+    from imovelspy.api import rodar_portais
+    from imovelspy.pipeline.geo import carregar_centroides
+    from imovelspy.store.db import conectar, migrar
 
     busca = _busca(config)
-    prontos = [p for p in busca.coleta.portais if p in SITES]
     faltando = [p for p in busca.coleta.portais if p not in SITES]
     if faltando:
         typer.secho(f"coletores ainda não implementados: {', '.join(faltando)}",
                     fg=typer.colors.YELLOW)
-    for n, site in enumerate(prontos):
-        if n:
-            pausa_entre_portais(busca.coleta)
-        typer.echo(_resumo(_rodar(busca, site, dry_run=False)))
+    sites = [p for p in busca.coleta.portais if p in SITES]
+    conn = conectar(caminho_db())
+    try:
+        migrar(conn)
+        res = rodar_portais(conn, busca, carregar_centroides(), sites)
+    finally:
+        conn.close()
+    for site, r in res["portais"].items():
+        typer.echo(f"[{site}] " + " ".join(f"{k}={v}" for k, v in r.items()))
+    for aviso in res["avisos"]:
+        typer.secho(aviso, fg=typer.colors.RED)
+    typer.echo("Para enviar os alertas: imovelspy alerts send")
 
 
 @app.command()
@@ -180,6 +189,102 @@ def db_init(
     typer.echo(f"banco: {destino}")
     typer.echo(f"migrações aplicadas agora: {', '.join(aplicadas) or 'nenhuma (já em dia)'}")
     typer.echo(f"tabelas: {', '.join(nomes)}")
+
+
+alerts_app = typer.Typer(help="Fila de alertas do Telegram.", no_args_is_help=True)
+app.add_typer(alerts_app, name="alerts")
+telegram_app = typer.Typer(help="Bot do Telegram.", no_args_is_help=True)
+app.add_typer(telegram_app, name="telegram")
+
+
+@alerts_app.command("backfill")
+def alerts_backfill(config: OpcaoConfig = None) -> None:
+    """Põe na fila os anúncios ativos que passam no filtro e nunca foram alertados."""
+    from imovelspy.alertas import backfill
+    from imovelspy.pipeline.geo import carregar_centroides
+    from imovelspy.store.db import conectar, migrar
+
+    busca = _busca(config)
+    conn = conectar(caminho_db())
+    try:
+        migrar(conn)
+        r = backfill(conn, busca, carregar_centroides())
+    finally:
+        conn.close()
+    typer.echo(f"avaliados={r.avaliados} passaram={r.passaram} enfileirados={r.enfileirados}")
+
+
+@alerts_app.command("send")
+def alerts_send(
+    limite: Annotated[int, typer.Option(help="Máximo de alertas nesta chamada.")] = 20,
+    config: OpcaoConfig = None,
+) -> None:
+    """Envia a fila para o Telegram (o mesmo que POST /alerts/send)."""
+    from imovelspy.envio import enviar_pendentes
+    from imovelspy.pipeline.geo import carregar_centroides
+    from imovelspy.store.db import conectar, migrar
+    from imovelspy.telegram import Telegram, TelegramNaoConfigurado
+
+    busca = _busca(config)
+    try:
+        tg = Telegram.do_env()
+    except TelegramNaoConfigurado as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from e
+    conn = conectar(caminho_db())
+    try:
+        migrar(conn)
+        r = enviar_pendentes(conn, busca, carregar_centroides(), tg, limite=limite)
+    finally:
+        conn.close()
+    typer.echo(f"enviados={r.enviados} restantes={r.restantes}")
+    for erro in r.erros:
+        typer.secho(erro, fg=typer.colors.RED)
+
+
+@telegram_app.command("chat-id")
+def telegram_chat_id(
+    gravar: Annotated[bool, typer.Option(help="Grava TELEGRAM_CHAT_ID no .env.")] = True,
+) -> None:
+    """Descobre o chat id a partir do /start que você mandou ao bot.
+
+    Só funciona antes de ativar o workflow [Casa] Callbacks no n8n (o webhook
+    dele desliga o getUpdates).
+    """
+    import os
+
+    from imovelspy.telegram import Telegram, TelegramErro
+
+    carregar_env()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        typer.secho("TELEGRAM_BOT_TOKEN vazio no .env", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    try:
+        updates = Telegram(token, "0").atualizacoes()
+    except TelegramErro as e:
+        typer.secho(f"falhou: {e}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from e
+    chats = {}
+    for u in updates:
+        chat = (u.get("message") or {}).get("chat") or {}
+        if chat.get("type") == "private":
+            chats[str(chat["id"])] = chat.get("first_name", "")
+    if len(chats) != 1:
+        typer.secho(
+            f"esperava 1 conversa privada, achei {len(chats)}. Mande /start ao bot e repita.",
+            fg=typer.colors.YELLOW,
+        )
+        raise typer.Exit(1)
+    chat_id = next(iter(chats))
+    typer.echo(f"chat id: {chat_id}")
+    if gravar:
+        env = Path(".env")
+        linhas = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+        linhas = [ln for ln in linhas if not ln.startswith("TELEGRAM_CHAT_ID=")]
+        linhas.append(f"TELEGRAM_CHAT_ID={chat_id}")
+        env.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        typer.echo("gravado em .env")
 
 
 if __name__ == "__main__":  # pragma: no cover
