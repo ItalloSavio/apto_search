@@ -1,0 +1,55 @@
+# Centroide de cada bairro principal (usado no raio de arredores).
+# Gerado por scripts/gerar_bairros.py a partir do Nominatim (OpenStreetMap),
+# em 15/12/2026. Dados © contribuidores do OpenStreetMap, licença ODbL.
+# Ver docs/decisoes/0004-centroides-dos-bairros.md.
+bairros:
+  Benfica:
+    lat: -3.741486
+    lon: -38.538855
+    osm: relation/5522095
+    tipo: suburb
+  Parquelândia:
+    lat: -3.737799
+    lon: -38.559054
+    osm: relation/5522173
+    tipo: suburb
+  Rodolfo Teófilo:
+    lat: -3.746289
+    lon: -38.549901
+    osm: relation/5522188
+    tipo: suburb
+  Fátima:
+    lat: -3.751752
+    lon: -38.529085
+    osm: relation/5522128
+    tipo: suburb
+  Aldeota:
+    lat: -3.734153
+    lon: -38.5097
+    osm: relation/5522086
+    tipo: suburb
+  Meireles:
+    lat: -3.727822
+    lon: -38.500372
+    osm: relation/5522152
+    tipo: suburb
+  Centro:
+    lat: -3.728129
+    lon: -38.527412
+    osm: relation/5522105
+    tipo: suburb
+  Montese:
+    lat: -3.764057
+    lon: -38.550842
+    osm: relation/5522156
+    tipo: suburb
+  José Bonifácio:
+    lat: -3.739457
+    lon: -38.528559
+    osm: relation/5522145
+    tipo: suburb
+  Farias Brito:
+    lat: -3.72965
+    lon: -38.543088
+    osm: relation/5522126
+    tipo: suburb
